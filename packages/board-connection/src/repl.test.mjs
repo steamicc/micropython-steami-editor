@@ -16,6 +16,7 @@ import {
   TEXTE_FLASH_PLEINE,
   DELAI_INVITE_MS,
   PAQUET,
+  PAUSE_INTERRUPTION_MS,
   PAUSE_MS,
   creerRepl,
   estBanniereMicroPython,
@@ -256,7 +257,14 @@ function fausseCarte({
   };
 }
 
-const DELAIS_TESTS = { invite: 50, reponse: 500, commande: 2000, arret: 50, silence: 20 };
+const DELAIS_TESTS = {
+  invite: 50,
+  renvoi: 10,
+  reponse: 500,
+  commande: 2000,
+  arret: 50,
+  silence: 20,
+};
 
 function replSur(carte, options = {}) {
   const pauses = [];
@@ -290,7 +298,7 @@ async function jusqua(condition, ms = 2000) {
 const tousLesOctets = (ecritures) => ecritures.flatMap((e) => [...e]);
 
 test('constantes : valeurs retenues à la tâche 1', () => {
-  assert.equal(DELAI_INVITE_MS, 1500);
+  assert.equal(DELAI_INVITE_MS, 2500);
   assert.equal(PAQUET, 62);
   assert.equal(PAUSE_MS, 5);
 });
@@ -486,7 +494,9 @@ test('executer : fin perdue, un Timer du programme affiche encore : demandée qu
   let livrer;
   const { repl } = replSur({ ...carte, ecouter: (fn) => carte.ecouter((livrer = fn)) });
   const fin = lancer(repl, 'x', RETROUVER);
-  const timer = setInterval(() => livrer?.(encodeur.encode('t')), 5);
+  // Pas avant : le Timer écrirait dans les réponses du REPL brut.
+  await jusqua(() => carte.journal.codes.length === 1);
+  const timer = setInterval(() => livrer(encodeur.encode('t')), 5);
   try {
     assert.equal((await fin).finPerdue, true);
   } finally {
@@ -663,6 +673,48 @@ test('arreter : un executer demandé pendant l’arrêt passe après la remise �
   assert.equal(carte.journal.mainPy, 0);
 });
 
+// Une carte qui démarre : sourde, puis son main.py tourne et lit ce qui arrive, sauf Ctrl-C qui l'arrête.
+function carteQuiDemarre() {
+  const carte = fausseCarte();
+  const lus = [];
+  let etat = 'demarrage';
+  return {
+    ...carte,
+    lus,
+    demarrer() {
+      if (etat === 'demarrage') etat = 'main';
+    },
+    async ecrire(octets) {
+      if (etat === 'demarrage') return;
+      if (etat === 'main') {
+        const fin = octets.indexOf(3);
+        lus.push(...(fin < 0 ? octets : octets.slice(0, fin)));
+        if (fin < 0) return;
+        etat = 'repl';
+        octets = octets.slice(fin);
+      }
+      await carte.ecrire(octets);
+    },
+  };
+}
+
+for (const [nom, agir] of [
+  ['interrompre', (repl) => repl.interrompre()],
+  ['executer', async (repl) => (await lancer(repl, 'print(1)')).erreur === null],
+  ['arreter', (repl) => repl.arreter()],
+]) {
+  test(`${nom} : un main.py qui démarre pendant la pause est arrêté, et ne lit rien`, async () => {
+    const carte = carteQuiDemarre();
+    const { repl } = replSur(carte, {
+      attendre: async (ms) => {
+        if (ms === PAUSE_INTERRUPTION_MS) carte.demarrer();
+      },
+    });
+    assert.equal(await agir(repl), true);
+    assert.deepEqual(carte.lus, []);
+  });
+}
+
 test('arreter : depuis le REPL normal, redémarre en REPL brut puis revient à >>>', async () => {
   const carte = fausseCarte({ programme: () => ({ sortie: '2\r\n' }) });
   const { repl } = replSur(carte);
@@ -682,6 +734,40 @@ test('arreter : sans programme en cours, remet la carte à zéro', async () => {
   assert.equal(carte.journal.redemarrages, 1);
   assert.equal(carte.journal.mainPy, 0, 'main.py n’est pas relancé');
   assert.equal(carte.mode, 'normal');
+});
+
+test('interrompre : une carte encore sourde après la pause est reprise sans attendre la fin du délai', async () => {
+  const carte = carteQuiDemarre();
+  const { repl } = replSur(carte, { delais: { ...DELAIS_TESTS, invite: 400, renvoi: 40 } });
+  setTimeout(() => carte.demarrer(), 15);
+  const debut = performance.now();
+  assert.equal(await repl.interrompre(), true);
+  assert.ok(performance.now() - debut < 300, 'avant la fin du délai');
+  assert.deepEqual(carte.lus, []);
+});
+
+test('interrompre : le programme dit qu’il s’arrête, rien n’est renvoyé avant l’invite', async () => {
+  const ecrits = [];
+  let ecouteur;
+  const carte = {
+    ecouter: (fn) => {
+      ecouteur = fn;
+      return () => {};
+    },
+    ecrire: async (octets) => {
+      ecrits.push([...octets]);
+      if (ecrits.length > 1) return;
+      ecouteur(encodeur.encode(TRACEBACK_INTERRUPTION));
+      // Les LED clignotent, puis l'invite.
+      setTimeout(() => ecouteur(encodeur.encode(`${BANNIERE}>>> `)), 60);
+    },
+  };
+  const { repl } = replSur(carte, { delais: { ...DELAIS_TESTS, invite: 400, renvoi: 10 } });
+  assert.equal(await repl.interrompre(), true);
+  assert.deepEqual(ecrits, [
+    [13, 3, 3],
+    [3, 2],
+  ]);
 });
 
 // Programme simulé du disque en RAM : montage, écriture en base64.

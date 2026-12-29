@@ -14,7 +14,7 @@
 // code en UTF-8 et décode lui-même la sortie (TextDecoder en continu).
 //
 // Protocole mesuré sur la V1c (MicroPython 1.29, firmware v0.28.2) :
-// - REPL brut : « \r\x03\x03 », pause, « \x01 » ; la carte répond
+// - REPL brut : « \r\x03\x03 », pause, « \x03\x01 » ; la carte répond
 //   « raw REPL; CTRL-B to exit\r\n> » ;
 // - raw paste (mode principal, avec contrôle de flux, 9,4 ko/s sans perte) :
 //   « \x05A\x01 » → « R\x01 » + fenêtre sur 2 octets (petit-boutiste) ; chaque
@@ -29,8 +29,10 @@
 import { ErreurLecteur, erreurPour } from './carte-logique.mjs';
 import { dire, texteDe } from './dits.mjs';
 
-// Délai d'attente de l'invite « >>> » après Ctrl-C (interrompre).
-export const DELAI_INVITE_MS = 1500;
+// Délai d'attente de l'invite « >>> » après Ctrl-C (interrompre). Un main.py
+// arrêté fait clignoter les LED pendant 1,5 s avant l'invite : mesuré sur une
+// V1c, elle arrive 1,52 s après, et jusqu'à 2 s pendant le démarrage.
+export const DELAI_INVITE_MS = 2500;
 // Taille maximale d'une écriture série par le DAPLink.
 export const PAQUET = 62;
 // Pause entre deux paquets en REPL brut simple (sans contrôle de flux).
@@ -49,13 +51,15 @@ export const BLOCS_RAM = 64;
 // remplissage au milieu), pour que la carte ne compile pas une chaîne géante.
 export const MORCEAU_FICHIER = 3072;
 
-// Délais (ms). invite : interrompre ; reponse : chaque réponse attendue du
+// Délais (ms). invite : interrompre ; renvoi : le même, avant de renvoyer
+// Ctrl-C à une carte qui n'a rien entendu ; reponse : chaque réponse attendue du
 // protocole ; commande : exécution complète d'une commande interne (montage,
 // écriture, version) ; arret : temps laissé au programme pour s'arrêter
 // après Ctrl-C avant d'abandonner l'attente ; silence : après un débordement
 // du DAPLink, attente sans rien recevoir avant de chercher la fin du programme.
 export const DELAIS = Object.freeze({
   invite: DELAI_INVITE_MS,
+  renvoi: 500,
   reponse: 5000,
   commande: 10000,
   arret: 1000,
@@ -67,6 +71,7 @@ export const TEXTE_FLASH_PLEINE = texteDe(dire('flash-pleine'));
 
 const CTRL_A = 0x01;
 const CTRL_B = 0x02;
+const CTRL_C = 0x03;
 const CTRL_D = 0x04;
 const CTRL_E = 0x05;
 const INVITE = '>>> ';
@@ -670,12 +675,16 @@ export function creerRepl({
     });
   }
 
+  // Une carte qui démarre n'entend pas le premier Ctrl-C, et son main.py peut
+  // commencer pendant la pause : il lirait l'octet qui suit. Ctrl-C le précède
+  // donc encore, dans la même écriture (de même dans interrompre et
+  // remettreAZero).
   async function entrerBrut(op) {
     verifierArret(op);
     await envoyer('\r\x03\x03');
     await attendre(PAUSE_INTERRUPTION_MS);
     tampon.vider();
-    await envoyer([CTRL_A]);
+    await envoyer([CTRL_C, CTRL_A]);
     await attendreMotif(INVITE_BRUT, d.reponse, 'invite-brut');
   }
 
@@ -976,6 +985,23 @@ export function creerRepl({
     return sortie;
   }
 
+  // L'invite est là, ou le programme dit qu'il s'arrête (l'invite suit, après le
+  // clignotement des LED). Une carte qui démarre n'entend rien pendant près
+  // d'une demi-seconde : false.
+  async function repond() {
+    const signes = [INVITE, 'KeyboardInterrupt'].map(octetsDe);
+    try {
+      return await attendreQue(
+        () => signes.some((signe) => tampon.chercher(signe) >= 0) || undefined,
+        d.renvoi,
+        'invite',
+      );
+    } catch (err) {
+      if (err instanceof ErreurDelai) return false;
+      throw err;
+    }
+  }
+
   // Ctrl-C deux fois, puis Ctrl-B (quitte le REPL brut si la carte y était
   // restée) : true si l'invite « >>> » arrive dans le délai.
   function interrompre() {
@@ -983,7 +1009,8 @@ export function creerRepl({
       rawPaste = null; // le firmware a pu changer (installation)
       await envoyer('\r\x03\x03');
       await attendre(PAUSE_INTERRUPTION_MS);
-      await envoyer('\x02');
+      await envoyer([CTRL_C, CTRL_B]);
+      if (!(await repond())) await envoyer([CTRL_C, CTRL_B]);
       try {
         await attendreMotif(INVITE, d.invite, 'invite');
         return true;
@@ -1307,7 +1334,7 @@ export function creerRepl({
       await envoyer('\r\x03\x03');
       await attendre(PAUSE_INTERRUPTION_MS);
       tampon.vider();
-      await envoyer([CTRL_A]);
+      await envoyer([CTRL_C, CTRL_A]);
       await attendreMotif(INVITE_BRUT, d.reponse, 'invite-brut');
     } catch (err) {
       if (err instanceof ErreurDelai) return false;
