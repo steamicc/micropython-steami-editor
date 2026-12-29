@@ -247,9 +247,10 @@ export function creerControleur({
 
   // --- reading back ---
 
-  async function relire(id) {
+  // The tab may change project during the read: `courant` is then another one, kept.
+  async function relire(id, g) {
     const frais = await base?.lire(id);
-    if (!frais) return false;
+    if (!frais || g !== generation) return false;
     courant = frais;
     connu = frais.modifieLe;
     return true;
@@ -264,9 +265,7 @@ export function creerControleur({
       if (g !== generation || data?.type !== 'enregistre') return;
       if (!etat.lectureSeule || data.projetId !== courant?.id || data.modifieLe <= connu) return;
       try {
-        if (await relire(data.projetId)) {
-          if (g === generation) publier({ projet: courant });
-        }
+        if (await relire(data.projetId, g)) publier({ projet: courant });
       } catch {
         // Keep what is shown.
       }
@@ -310,7 +309,7 @@ export function creerControleur({
     // The other tab left: take what it saved before allowing edits.
     const id = courant?.id;
     try {
-      await relire(id);
+      await relire(id, g);
     } catch {
       // Keep the copy we have.
     }
@@ -742,7 +741,10 @@ export function creerControleur({
       if (!courant || !base || enCours) return;
       minuteurs.clear(minuteur);
       minuteur = null;
-      if (await relire(courant.id)) {
+      const g = generation;
+      const relu = await relire(courant.id, g);
+      if (g !== generation) return;
+      if (relu) {
         publier({ projet: courant, etatEnregistrement: 'enregistre' });
         return;
       }

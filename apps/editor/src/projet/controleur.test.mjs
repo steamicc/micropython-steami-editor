@@ -322,6 +322,52 @@ test('a read-only tab shows what the holder saves', async () => {
   await b.c.arreter();
 });
 
+test('a read-only tab that changes project during a read keeps the new project', async () => {
+  const fabrique = new IDBFactory();
+  const locks = new FauxLocks();
+  const CanalImpl = fauxCanaux();
+  const a = onglet({ fabrique, locks, CanalImpl });
+  await a.c.demarrer();
+  const partage = a.c.getEtat().projet.id;
+  const s = await ouvrirStockage(fabrique);
+  const fichiers = [{ nom: 'main.py', contenu: 'z' }];
+  await s.enregistrer({ id: 'autre', nom: 'Autre', fichiers, modifieLe: 5 });
+  s.fermer();
+  let retenir = false;
+  let relacher;
+  const b = onglet({
+    fabrique,
+    locks,
+    CanalImpl,
+    ouvrirBase: async () => {
+      const base = await ouvrirStockage(fabrique);
+      return {
+        ...base,
+        async lire(id) {
+          const lu = await base.lire(id);
+          if (retenir && id === partage) await new Promise((resolve) => (relacher = resolve));
+          return lu;
+        },
+      };
+    },
+  });
+  await b.c.demarrer();
+  assert.equal(b.c.getEtat().projet.id, partage);
+  assert.equal(b.c.getEtat().lectureSeule, true);
+  // The holder saves: B reads the project again, slowly, and changes project meanwhile.
+  retenir = true;
+  a.c.renommerProjet('Enregistre par A');
+  while (!relacher) await attendre(1);
+  assert.equal(await b.c.ouvrirProjet('autre'), 'ok');
+  relacher();
+  await attendre();
+  b.c.modifierFichier('main.py', 'dans le nouveau projet');
+  assert.equal(b.c.getEtat().projet.id, 'autre');
+  assert.equal(b.c.getEtat().projet.fichiers[0].contenu, 'dans le nouveau projet');
+  await a.c.arreter();
+  await b.c.arreter();
+});
+
 test('a tab that opens read-only takes a save made while it waited for the lock', async () => {
   const fabrique = new IDBFactory();
   const CanalImpl = fauxCanaux();
