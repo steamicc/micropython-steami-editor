@@ -1,5 +1,5 @@
 // The dictionary of the exchanges (src/bus/composants.mjs) says the registers that the drivers
-// use: the same names and numbers as their const.py, as the simulator has them.
+// use: the same names and numbers as their sources, as the simulator has them.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -23,10 +23,11 @@ const PUCES = [
   ['wsen_pads', 'WSEN_PADS_I2C_ADDR_SAO_HIGH'],
 ];
 
-// NAME = const(0x..), as the drivers write their numbers.
+// NAME = const(0x..), as the drivers write their numbers: in const.py those of the programs, in
+// device.py those of the driver alone, with an underscore that the dictionary does not show.
 function constantes(puce) {
-  const source = fichiers[`/lib/${puce}/const.py`];
-  const lues = source.matchAll(/^(\w+) *= *const\((0x[0-9a-fA-F]+|\d+)\)/gm);
+  const source = ['const.py', 'device.py'].map((nom) => fichiers[`/lib/${puce}/${nom}`]).join('\n');
+  const lues = source.matchAll(/^_?(\w+) *= *const\((0x[0-9a-fA-F]+|\d+)\)/gm);
   return new Map([...lues].map(([, nom, valeur]) => [nom, Number(valeur)]));
 }
 
