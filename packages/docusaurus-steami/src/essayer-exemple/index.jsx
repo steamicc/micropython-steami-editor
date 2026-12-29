@@ -53,6 +53,7 @@ import {
   telechargerExemple,
   urlBin,
 } from './logique.mjs';
+import TexteConsole from '../texte-console/index.jsx';
 import BlocCode, { AccesConsole } from './BlocCode.jsx';
 import styles from './styles.module.css';
 
@@ -429,7 +430,7 @@ export function Controles({
             colleRef.current = estEnBas(evenement.currentTarget);
           }}
         >
-          {etat.lignes.join('\n')}
+          <TexteConsole texte={etat.lignes.join('\n')} />
         </pre>
       )}
     </>

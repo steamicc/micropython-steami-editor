@@ -17,7 +17,11 @@ const DOSSIERS = [
   // The editor and the demo only take the curves from the package of the wikis.
   {
     dossier: 'packages/docusaurus-steami/',
-    sauf: ['packages/docusaurus-steami/src/courbes/', 'packages/docusaurus-steami/package.json'],
+    sauf: [
+      'packages/docusaurus-steami/src/courbes/',
+      'packages/docusaurus-steami/src/texte-console/',
+      'packages/docusaurus-steami/package.json',
+    ],
   },
 ];
 
