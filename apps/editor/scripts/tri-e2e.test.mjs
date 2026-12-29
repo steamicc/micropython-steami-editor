@@ -15,7 +15,7 @@ test('what cannot change the editor does not ask for the tests', () => {
     'README.md',
     'packages/partage/README.md',
     '.github/workflows/release.yml',
-    '.github/scripts/garde-fusion-auto.sh',
+    '.github/scripts/epingler.sh',
     'apps/partage/Dockerfile',
     'apps/partage/scripts/surveiller.mjs',
     'packages/docusaurus-steami/src/simuler/index.jsx',

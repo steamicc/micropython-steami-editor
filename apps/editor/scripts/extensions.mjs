@@ -10,8 +10,8 @@
 // EXTENSIONS_LOCALES=<folder or zip>: a clone of that repository, or an archive that it built,
 // instead of the release, for a trial. Refused when CI is set.
 //
-// --verifier <zip>: reads this archive as a build would, and writes nothing (the robot
-// .github/workflows/suivre-extensions.yml, before it pins a release).
+// --verifier <zip>: reads this archive as a build would, and writes nothing (the pin
+// bot, .github/scripts/epingler.sh, before it pins a release).
 import { readFile, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

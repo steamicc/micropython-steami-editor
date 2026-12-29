@@ -1,0 +1,130 @@
+name: Pins
+
+# Pins the new upstream versions, all in one pull request (branch chore/epinglages), merged
+# once ci and pr-title are green. When it is red, the bot makes it again with fewer versions
+# until it isolates the one that breaks: that version is held by an issue epinglage-bloque,
+# and the others go on. How it works: https://github.com/steamicc/epinglages
+#
+# The sources are in .github/epinglages.json, and what this repository does for each of them
+# in .github/scripts/epingler.sh. The title is a fix(editor) commit: once merged, the editor is
+# released and deployed. A missed or repeated run changes nothing. The cron is enough; an
+# upstream release may run this workflow not to wait for it.
+#
+# Two jobs: preparer runs npm and scripts, without a secret; publier has the token of the App
+# and runs nothing that was downloaded.
+#
+# Requires the secrets RELEASE_APP_ID and RELEASE_APP_SECRET, the App installed on this
+# repository (Actions, Contents, Issues and Pull requests in write), « Allow auto-merge »
+# checked, and the ruleset of main requiring ci and pr-title with no bypass for the App.
+
+on:
+  workflow_dispatch:
+    inputs:
+      essai:
+        description: Show the decision without writing anything
+        type: boolean
+        default: false
+  schedule:
+    - cron: '41 * * * *'
+  # The CI of the pull request is over: merge, or isolate the version that breaks. On main, only
+  # a new attempt, asked for by the bot, matters.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [chore/epinglages, main]
+  # Merged or rejected: the next versions go at once. Taken over by a person: no more auto-merge.
+  pull_request:
+    types: [closed, labeled, synchronize]
+
+permissions: {}
+
+# A run reads the whole state: a waiting one can replace another without losing anything. A run
+# with nothing to do has its own group, otherwise it would cancel the one that waits.
+concurrency:
+  group: >-
+    epinglages${{ (inputs.essai
+    || (github.event_name == 'workflow_run' && (github.event.workflow_run.head_repository.full_name != github.repository
+    || (github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.run_attempt == 1)))
+    || (github.event_name == 'pull_request' && (github.event.action != 'closed'
+    || github.event.pull_request.head.repo.full_name != github.repository
+    || github.event.pull_request.head.ref != 'chore/epinglages')))
+    && format('-{0}', github.run_id) || '' }}
+  cancel-in-progress: false
+
+jobs:
+  preparer:
+    if: >-
+      github.repository == 'steamicc/micropython-steami-editor' &&
+      (github.event_name != 'workflow_run' || (github.event.workflow_run.head_repository.full_name == github.repository
+      && (github.event.workflow_run.head_branch != 'main' || github.event.workflow_run.run_attempt > 1))) &&
+      (github.event_name != 'pull_request' || (github.event.action == 'closed'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.head.ref == 'chore/epinglages'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      agir: ${{ steps.plan.outputs.agir }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.0
+          cache: npm
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.15.2'
+      # For the scripts that read the examples and the extensions.
+      - run: npm ci --ignore-scripts
+      - id: plan
+        uses: steamicc/epinglages/preparer@v1
+
+  publier:
+    needs: preparer
+    if: needs.preparer.outputs.agir == 'true' && !inputs.essai
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: steamicc/epinglages/publier@v1
+        with:
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          app-secret: ${{ secrets.RELEASE_APP_SECRET }}
+
+  # At once, without waiting for a run of the bot: the CI may end before it.
+  laisser:
+    if: >-
+      github.event_name == 'pull_request' && github.event.pull_request.auto_merge &&
+      github.event.pull_request.state == 'open' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'chore/epinglages' &&
+      github.event.sender.login != 'semantic-release-updater[bot]' &&
+      (github.event.action == 'synchronize' || github.event.label.name == 'garder-ouverte')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_SECRET }}
+          permission-contents: write
+          permission-pull-requests: write
+      - run: gh pr merge "$PR" -R "$GITHUB_REPOSITORY" --disable-auto
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR: ${{ github.event.pull_request.number }}

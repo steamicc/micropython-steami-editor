@@ -11,9 +11,9 @@
 //   being wb55_operator_no_end.hex followed by the stack, and index.json carrying
 //   its sha256 (sha256Installation).
 // firmware.json, daplink.json and pile-radio.json are copies of the pins of wiki_steami
-// (.github/workflows/suivre-epinglages-wiki.yml), and the served files have the
-// formats of the wiki (scripts/fetch-firmwares.sh there), which the package reads
-// (pile-radio.mjs: index.json; lireFirmwareEpingle: firmware.json).
+// (.github/scripts/epingler.sh), and the served files have the formats of the wiki
+// (scripts/fetch-firmwares.sh there), which the package reads (pile-radio.mjs: index.json;
+// lireFirmwareEpingle: firmware.json).
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { mkdir, readFile, readdir, rename, rm, utimes, writeFile } from 'node:fs/promises';

@@ -1,0 +1,45 @@
+{
+  "titre": "fix(editor): pin {resume}",
+  "langue": "en",
+  "checks": { "ci": "ci.yml", "pr-title": "pr-title.yml" },
+  "sources": {
+    "firmware": {
+      "type": "commande",
+      "verifier": "bash .github/scripts/epingler.sh check firmware",
+      "appliquer": "bash .github/scripts/epingler.sh pin firmware",
+      "lien": "https://github.com/steamicc/micropython-steami-lib/releases/tag/{version}"
+    },
+    "daplink": {
+      "type": "commande",
+      "verifier": "bash .github/scripts/epingler.sh check daplink",
+      "appliquer": "bash .github/scripts/epingler.sh pin daplink",
+      "lien": "https://github.com/steamicc/DAPLink/releases/tag/{version}"
+    },
+    "radio-stack": {
+      "type": "commande",
+      "verifier": "bash .github/scripts/epingler.sh check radio-stack",
+      "appliquer": "bash .github/scripts/epingler.sh pin radio-stack",
+      "lien": "https://github.com/steamicc/DapLink-EasyFlash/releases/tag/{version}"
+    },
+    "extensions": {
+      "type": "release",
+      "depot": "steamicc/steami-simulator-extensions",
+      "fichier": "apps/editor/epinglage/extensions.json",
+      "archive": "steami-simulator-extensions-{version}.zip",
+      "apres": "bash .github/scripts/epingler.sh pin extensions"
+    },
+    "examples": {
+      "type": "release",
+      "depot": "steamicc/micropython-steami-sample",
+      "fichier": "apps/editor/epinglage/exemples.json",
+      "archive": "steami-micropython-exemples-{version}.zip",
+      "apres": "bash .github/scripts/epingler.sh pin examples"
+    },
+    "example-pages": {
+      "type": "commande",
+      "verifier": "bash .github/scripts/epingler.sh check example-pages",
+      "appliquer": "bash .github/scripts/epingler.sh pin example-pages",
+      "lien": "https://github.com/steamicc/wiki_steami/tree/main/docs/software"
+    }
+  }
+}
