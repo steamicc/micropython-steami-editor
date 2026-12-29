@@ -564,6 +564,44 @@ test('scrolled up, the output stays still; back down, it follows again', async (
   await expect.poll(lignes).toBeGreaterThan(avant);
 });
 
+// Written again as a whole at each frame, a long output delays the reading of the port on a slow
+// computer, and the interface chip of the board drops what it cannot keep.
+test('a full console only writes the lines that are new', async ({ page }) => {
+  await installerFausseCarte(page);
+  await ouvrir(page);
+  await ecrire(page, "while True: print('tour')");
+  await bouton(page, 'Essayer').click();
+  await expect(sortie(page)).toContainText('tour');
+  const imprimer = (de, a) =>
+    page.evaluate(
+      ([de, a]) => {
+        let texte = '';
+        for (let n = de; n < a; n++) texte += `mesure ${n} ${'.'.repeat(30)}\r\n`;
+        window.__carte.imprimer(texte);
+      },
+      [de, a],
+    );
+  // In pieces: the simulated board does not take it all at once.
+  for (let n = 0; n < 3000; n += 100) await imprimer(n, n + 100);
+  await expect(sortie(page)).toContainText('mesure 2999');
+  await sortie(page).evaluate((el) => {
+    window.ecrits = 0;
+    window.images = 0;
+    new MutationObserver((changements) => {
+      window.images += 1;
+      for (const { type, target, addedNodes } of changements) {
+        if (type === 'characterData') window.ecrits += target.data.length;
+        for (const noeud of addedNodes) window.ecrits += noeud.textContent.length;
+      }
+    }).observe(el, { childList: true, characterData: true, subtree: true });
+  });
+  await imprimer(3000, 3001);
+  await expect(sortie(page)).toContainText('mesure 3000');
+  const { ecrits, images } = await page.evaluate(() => ({ ecrits, images }));
+  // The first block and the last one, not the 2000 lines.
+  expect(ecrits / images).toBeLessThan(10_000);
+});
+
 test('a console that gets smaller keeps following the output', async ({ page }) => {
   await installerFausseCarte(page);
   await ouvrir(page);

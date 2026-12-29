@@ -1,6 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { texteConsole } from '@steamicc/board-connection/deroulement';
+import TexteConsole from '@steamicc/docusaurus-steami/texte-console';
 import { OutilsOnglet } from '../disposition/PanneauBas.jsx';
 import { EncartErreur } from '../erreurs/EncartErreur.jsx';
 import { BoutonIcone } from '../interface/Icone.jsx';
@@ -124,7 +125,7 @@ export function Console({
         {vide && !enCours ? (
           <span className="console-vide">{TEXTES.consoleVide(TEXTES.essayer)}</span>
         ) : (
-          sortie
+          <TexteConsole texte={sortie} />
         )}
         {traceback && <span className="console-erreur">{texteConsole(traceback)}</span>}
       </pre>

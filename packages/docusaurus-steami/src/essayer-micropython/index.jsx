@@ -65,6 +65,7 @@ import Courbes from '../courbes/index.jsx';
 import { sessionAvecCourbes } from '../courbes/session.mjs';
 import { commander, etatSaisie } from './commande.mjs';
 import { explicationDe } from './explication.mjs';
+import TexteConsole from '../texte-console/index.jsx';
 import Saisie from './Saisie.jsx';
 import useSimuler, { fermerSimulation } from '../simuler/index.jsx';
 import demo from '@site/demo.json';
@@ -215,7 +216,7 @@ function Console({ sortie, traceback, consoleRef, avecCode, avecSaisie }) {
         colleRef.current = estEnBas(evenement.currentTarget);
       }}
     >
-      {texteConsole(sortie)}
+      <TexteConsole texte={texteConsole(sortie)} />
       {traceback && <span className={styles.traceback}>{texteConsole(traceback)}</span>}
     </pre>
   );

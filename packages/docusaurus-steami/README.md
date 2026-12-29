@@ -13,6 +13,7 @@ reader without a board, in a simulated one.
 | `selon`               | what a page says for Vittascience or for MakeCode, following the choice of `blocs`                                                       |
 | `courbes`             | the curves of the numbers a program prints, folded, and their CSV                                                                        |
 | `ecouteur-radio`      | the radio listener of the cybersecurity kit, in a page                                                                                   |
+| `texte-console`       | the text of a console, in a `<pre>`: only the lines that change are written again                                                        |
 | `tableau-jacdac`      | the Jacdac modules plugged on the board and their live values, as drawings that follow them or as curves, whatever program talks to them |
 | `bloc`                | one block of the editor, in a sentence or a table                                                                                        |
 | `simuler`             | the « Simuler » button alone                                                                                                             |

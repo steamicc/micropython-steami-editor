@@ -146,8 +146,6 @@ export function peutDeconnecter({ occupee, connectee }) {
   return !occupee && connectee;
 }
 
-// Tampon de lignes pour la console série : le flux arrive par morceaux
-// arbitraires, on ne rend que des lignes complètes.
 // Une ligne plus longue est coupée : un texte sans retour à la ligne grossirait sans limite.
 export const LONGUEUR_LIGNE_MAX = 2000;
 
@@ -160,6 +158,8 @@ function couperLigne(ligne) {
   return parties;
 }
 
+// Tampon de lignes pour la console série : le flux arrive par morceaux
+// arbitraires. lignes finit par la ligne en cours.
 export class TamponLignes {
   #maxLignes;
   #lignes = [];
