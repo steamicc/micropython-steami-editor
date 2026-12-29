@@ -19,6 +19,7 @@
     "./ecouteur-radio": "./src/ecouteur-radio/index.jsx",
     "./texte-console": "./src/texte-console/index.jsx",
     "./tableau-jacdac": "./src/tableau-jacdac/index.jsx",
+    "./tableau-jacdac/modules": "./src/tableau-jacdac/Modules.jsx",
     "./release-tabs": "./src/release-tabs/index.jsx",
     "./controles/*": "./src/controles/*",
     "./greffon/bibliotheques": "./src/greffon/bibliotheques.cjs",

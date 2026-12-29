@@ -79,6 +79,10 @@ node_modules/@steamicc/docusaurus-steami/src/outils/check-local-assets.mjs` (the
 - For `tableau-jacdac`, the universal program of MakeCode at
   `static/blocs/makecode/pret/steami-explorer-les-modules-jacdac.hex`: installed on the board, when the
   reader asks for it, if none of its programs talks to the modules.
+- For `tableau-jacdac/modules`, nothing: it is the display alone, for a page without Docusaurus. The
+  page connects the board (`carte.connecter`), bundles React and the CSS module, and defines the
+  `--ifm-*` colours that `styles.module.css` uses. `<ModulesJacdac textes={{ sansProgramme: '…' }} />`
+  replaces the sentences that do not suit it. It reads the board only while it is mounted.
 - The version of `@steamicc/board-connection`, a peer dependency: the page has a single board.
 
 ## Install « Simuler » in a site
