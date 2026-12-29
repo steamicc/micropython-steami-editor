@@ -29,8 +29,10 @@
 import { ErreurLecteur, erreurPour } from './carte-logique.mjs';
 import { dire, texteDe } from './dits.mjs';
 
-// Délai d'attente de l'invite « >>> » après Ctrl-C (interrompre).
-export const DELAI_INVITE_MS = 1500;
+// Délai d'attente de l'invite « >>> » après Ctrl-C (interrompre). Un main.py
+// arrêté fait clignoter les LED pendant 1,5 s avant l'invite : mesuré sur une
+// V1c, elle arrive 1,52 s après, et jusqu'à 2 s pendant le démarrage.
+export const DELAI_INVITE_MS = 2500;
 // Taille maximale d'une écriture série par le DAPLink.
 export const PAQUET = 62;
 // Pause entre deux paquets en REPL brut simple (sans contrôle de flux).

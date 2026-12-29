@@ -291,7 +291,7 @@ async function jusqua(condition, ms = 2000) {
 const tousLesOctets = (ecritures) => ecritures.flatMap((e) => [...e]);
 
 test('constantes : valeurs retenues à la tâche 1', () => {
-  assert.equal(DELAI_INVITE_MS, 1500);
+  assert.equal(DELAI_INVITE_MS, 2500);
   assert.equal(PAQUET, 62);
   assert.equal(PAUSE_MS, 5);
 });
