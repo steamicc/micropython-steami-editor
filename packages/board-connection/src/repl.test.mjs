@@ -487,7 +487,9 @@ test('executer : fin perdue, un Timer du programme affiche encore : demandée qu
   let livrer;
   const { repl } = replSur({ ...carte, ecouter: (fn) => carte.ecouter((livrer = fn)) });
   const fin = lancer(repl, 'x', RETROUVER);
-  const timer = setInterval(() => livrer?.(encodeur.encode('t')), 5);
+  // Pas avant : le Timer écrirait dans les réponses du REPL brut.
+  await jusqua(() => carte.journal.codes.length === 1);
+  const timer = setInterval(() => livrer(encodeur.encode('t')), 5);
   try {
     assert.equal((await fin).finPerdue, true);
   } finally {
