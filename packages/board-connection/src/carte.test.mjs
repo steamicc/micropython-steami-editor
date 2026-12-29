@@ -157,6 +157,7 @@ class FauxDAPLink {
     journal.push('reset');
     return this.commande('reset', async () => {
       if (pannes.reset) throw new Error(pannes.reset);
+      return !pannes.resetSansEffet;
     });
   }
 
@@ -1646,9 +1647,14 @@ test('redémarrer : dap.reset(), refusé sans carte', async (t) => {
   await assert.rejects(carte.redemarrer(), { name: 'ErreurLecteur', message: MESSAGE_SANS_CARTE });
   const desabonner = await demarrer(t);
   journal = [];
-  await carte.redemarrer();
+  assert.equal(await carte.redemarrer(), true);
   assert.deepEqual(journal, ['reset']);
   assert.equal(carte.etat.connectee, true);
+  // Un ancien DAPLink répond qu'il ne l'a pas fait.
+  pannes.resetSansEffet = true;
+  assert.equal(await carte.redemarrer(), false);
+  assert.equal(carte.etat.connectee, true);
+  pannes = {};
   await quitter(t, desabonner);
 });
 

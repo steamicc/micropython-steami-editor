@@ -53,6 +53,9 @@ program that reads the serial port of the computer would miss some. A component 
 it passes `{ serie: false }`: the port is then read only once another component listens to it
 (`ecouterSerie`) or sends a program.
 
+`redemarrer` resolves to `true` when the DAPLink says that it reset the board, and to `false`
+otherwise: before the 2026-11-25 release, it cannot.
+
 ## Python errors
 
 ```js

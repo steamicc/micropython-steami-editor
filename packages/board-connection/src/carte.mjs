@@ -799,17 +799,20 @@ async function lireVersionDaplink() {
   return lireVersionSteami(await lireReponseVersionDaplink());
 }
 
-// Redémarre la carte (dap.reset()). Rejette avec une ErreurLecteur en
-// français sans carte, pendant un flash ou en cas d'échec.
+// Redémarre la carte (dap.reset()). Renvoie true si le DAPLink dit l'avoir
+// fait, false sinon : ceux d'avant la release 2026-11-25 ne savent pas le faire.
+// Rejette avec une ErreurLecteur en français sans carte, pendant un flash ou
+// en cas d'échec.
 async function redemarrer() {
   const courant = dap;
   if (!courant) throw erreurPour(dire('sans-carte'), 'sans-carte');
   if (flashEnCours) throw erreurPour(dire('flash-en-cours'), 'flash-en-cours');
   try {
-    await executerSansAttendre(courant, () => {
+    const fait = await executerSansAttendre(courant, () => {
       memoire = null;
       return courant.reset();
     });
+    return fait === true;
   } catch (err) {
     throw francaise(err, 'redemarrage');
   }
