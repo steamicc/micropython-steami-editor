@@ -273,7 +273,10 @@ function Tableau() {
           type="button"
           className={connectee ? communs.boutonSecondaire : communs.bouton}
           disabled={occupee}
-          onClick={() => (connectee ? carte.deconnecter() : carte.connecter(ID, urlDapjs))}
+          onClick={() =>
+            // Rien ici ne vient du port série : il reste aux autres logiciels.
+            connectee ? carte.deconnecter() : carte.connecter(ID, urlDapjs, { serie: false })
+          }
         >
           {connectee ? 'Déconnecter' : 'Connecter la carte'}
         </button>
