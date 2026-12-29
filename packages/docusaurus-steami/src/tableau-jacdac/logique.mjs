@@ -29,13 +29,15 @@ export const TEXTES = Object.freeze({
  * La phrase au-dessus des modules, ou null quand ils parlent d'eux-mêmes.
  * actif : des trames arrivent ; null tant qu'on ne sait pas.
  * muet : il en arrive encore, mais le programme ne lit plus rien, comme après Ctrl-C.
+ * textes : les phrases de l'hôte, à la place de celles de TEXTES.
  */
-export function noteDe({ connectee, actif, nombre, muet = false }) {
-  if (!connectee) return TEXTES.sansCarte;
-  if (actif && nombre) return muet ? TEXTES.muet : null;
-  if (actif) return TEXTES.aucunModule;
-  if (nombre) return TEXTES.arrete;
-  return actif === null ? TEXTES.recherche : TEXTES.sansProgramme;
+export function noteDe({ connectee, actif, nombre, muet = false }, textes = {}) {
+  const T = { ...TEXTES, ...textes };
+  if (!connectee) return T.sansCarte;
+  if (actif && nombre) return muet ? T.muet : null;
+  if (actif) return T.aucunModule;
+  if (nombre) return T.arrete;
+  return actif === null ? T.recherche : T.sansProgramme;
 }
 
 /** Installer est proposé quand rien ne parle aux modules, jamais par-dessus un programme qui marche. */

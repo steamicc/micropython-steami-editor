@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import {
   PATIENCE_MS,
@@ -23,6 +24,29 @@ test('la phrase suit la carte, son programme et ses modules', () => {
   assert.equal(muet(), TEXTES.muet);
   assert.equal(muet({ actif: false }), TEXTES.arrete);
   assert.equal(muet({ nombre: 0 }), TEXTES.aucunModule);
+});
+
+test('un hôte remplace les phrases qui ne vont pas chez lui', () => {
+  const textes = { sansProgramme: 'Téléverser un croquis.' };
+  const connectee = { connectee: true, nombre: 0 };
+  assert.equal(noteDe({ ...connectee, actif: false }, textes), textes.sansProgramme);
+  assert.equal(noteDe({ ...connectee, actif: null }, textes), TEXTES.recherche);
+});
+
+test('l’affichage des modules ne dépend pas de Docusaurus', async () => {
+  const vus = new Set();
+  const dossier = new URL('./', import.meta.url);
+  async function suivre(nom) {
+    if (vus.has(nom)) return;
+    vus.add(nom);
+    const source = await readFile(new URL(nom, dossier), 'utf8');
+    for (const [, chemin] of source.matchAll(/from '([^']+)'/g)) {
+      if (chemin.startsWith('./')) await suivre(chemin);
+      else assert.match(chemin, /^(react|@steamicc\/board-connection\/.+)$/, `${nom} : ${chemin}`);
+    }
+  }
+  await suivre('./Modules.jsx');
+  assert.ok(vus.has('./Dessin.jsx') && vus.has('./styles.module.css'));
 });
 
 test('installer est proposé seulement quand aucun programme ne parle aux modules', () => {
