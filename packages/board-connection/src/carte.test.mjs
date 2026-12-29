@@ -4,6 +4,8 @@
 // Un test raté est remis en ordre par afterEach, et chaque test a un délai
 // maximal : une promesse qui ne se résout plus (une écriture qui bloque, par
 // exemple) fait échouer ce test, nommé, au lieu de bloquer toute la suite.
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { afterEach, test as testNode } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -1856,6 +1858,73 @@ test('mémoire : lue et écrite entre deux lectures série, le débogage reste a
   await attendre();
   assert.deepEqual(carte.etat.lignes, ['bonjour']);
   assert.deepEqual(derniere.chevauchements, []);
+  await quitter(t, desabonner);
+});
+
+test('mémoire : des accès enchaînés ne retardent pas une console pleine', async (t) => {
+  const desabonner = await demarrer(t);
+  const recus = [];
+  const retirer = carte.ecouterSerie((octets) => recus.push(...octets));
+  // Ce qui attend dans le DAPLink au début de chaque accès, si le programme écrit sans cesse :
+  // quatre lectures pleines pendant chacun.
+  const envoyes = Uint8Array.from({ length: 20 * 4 * PAQUET }, (_, i) => i % 251);
+  const retards = [];
+  for (let i = 0; i < 20; i += 1) {
+    await carte.accederMemoire(async ({ lire }) => {
+      retards.push(derniere.enAttente.length);
+      derniere.emettreOctets(envoyes.subarray(i * 4 * PAQUET, (i + 1) * 4 * PAQUET));
+      await lire(0x20001000, 1);
+    });
+    // La boucle de lecture sort de sa pause, comme pendant une vraie rafale.
+    t.mock.timers.tick(PAUSE_LECTURE_MS);
+  }
+  assert.ok(Math.max(...retards) <= 4 * PAQUET, `en attente : ${retards}`);
+  await attendre();
+  assert.deepEqual(recus, [...envoyes], 'tous les octets, dans l’ordre');
+  assert.deepEqual(derniere.chevauchements, []);
+  retirer();
+  await quitter(t, desabonner);
+});
+
+test('mémoire : un accès long laisse passer la console, même après une lecture incomplète', async (t) => {
+  let maintenant = 0;
+  t.mock.method(performance, 'now', () => maintenant);
+  const desabonner = await demarrer(t);
+  const recus = [];
+  const retirer = carte.ecouterSerie((octets) => recus.push(...octets));
+  const envoyes = Uint8Array.from({ length: 20 * 2 * PAQUET }, (_, i) => i % 251);
+  const retards = [];
+  // La boucle dort après une lecture vide : seul l'accès peut lire la console.
+  await carte.accederMemoire(async ({ lire }) => {
+    for (let i = 0; i < 20; i += 1) {
+      derniere.emettreOctets(envoyes.subarray(i * 2 * PAQUET, (i + 1) * 2 * PAQUET));
+      retards.push(derniere.enAttente.length);
+      maintenant += 11;
+      await lire(0x20001000, 1);
+    }
+  });
+  assert.ok(Math.max(...retards) <= 2 * PAQUET, `en attente : ${retards}`);
+  t.mock.timers.tick(PAUSE_LECTURE_MS);
+  await attendre();
+  assert.deepEqual(recus, [...envoyes], 'tous les octets, dans l’ordre');
+  assert.deepEqual(derniere.chevauchements, []);
+  retirer();
+  await quitter(t, desabonner);
+});
+
+test('mémoire : rien ne reste d’un accès terminé, la connexion ouverte', async (t) => {
+  const desabonner = await demarrer(t);
+  const rendus = [];
+  for (let i = 0; i < 20; i += 1) {
+    rendus.push(new WeakRef(await carte.accederMemoire(() => ({ i }))));
+  }
+  setFlagsFromString('--expose-gc');
+  const ramasser = runInNewContext('gc');
+  await attendre();
+  ramasser();
+  const restes = rendus.filter((ref) => ref.deref()).length;
+  // Le dernier peut encore servir à la file des commandes.
+  assert.ok(restes <= 1, `${restes} résultats gardés en mémoire`);
   await quitter(t, desabonner);
 });
 
