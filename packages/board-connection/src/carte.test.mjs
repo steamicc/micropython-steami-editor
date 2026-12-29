@@ -1884,6 +1884,32 @@ test('mémoire : des accès enchaînés ne retardent pas une console pleine', as
   await quitter(t, desabonner);
 });
 
+test('mémoire : un accès long laisse passer la console, même après une lecture incomplète', async (t) => {
+  let maintenant = 0;
+  t.mock.method(performance, 'now', () => maintenant);
+  const desabonner = await demarrer(t);
+  const recus = [];
+  const retirer = carte.ecouterSerie((octets) => recus.push(...octets));
+  const envoyes = Uint8Array.from({ length: 20 * 2 * PAQUET }, (_, i) => i % 251);
+  const retards = [];
+  // La boucle dort après une lecture vide : seul l'accès peut lire la console.
+  await carte.accederMemoire(async ({ lire }) => {
+    for (let i = 0; i < 20; i += 1) {
+      derniere.emettreOctets(envoyes.subarray(i * 2 * PAQUET, (i + 1) * 2 * PAQUET));
+      retards.push(derniere.enAttente.length);
+      maintenant += 11;
+      await lire(0x20001000, 1);
+    }
+  });
+  assert.ok(Math.max(...retards) <= 2 * PAQUET, `en attente : ${retards}`);
+  t.mock.timers.tick(PAUSE_LECTURE_MS);
+  await attendre();
+  assert.deepEqual(recus, [...envoyes], 'tous les octets, dans l’ordre');
+  assert.deepEqual(derniere.chevauchements, []);
+  retirer();
+  await quitter(t, desabonner);
+});
+
 test('mémoire : un bloc est coupé à la fin du kilo-octet', async (t) => {
   const desabonner = await demarrer(t);
   const mots = Uint32Array.from({ length: 300 }, (_, i) => i + 1);

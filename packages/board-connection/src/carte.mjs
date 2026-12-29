@@ -297,11 +297,19 @@ function pause(lecture) {
 function demarrerSerie() {
   const courant = dap;
   const decodeur = new TextDecoder('utf-8');
-  const lecture = { arret: false, reveil: null, minuterie: null, fin: null, enRetard: false };
+  const lecture = {
+    arret: false,
+    reveil: null,
+    minuterie: null,
+    fin: null,
+    enRetard: false,
+    derniere: 0,
+  };
   // Une lecture, à appeler dans la file des commandes. Pleine, d'autres octets attendent sans doute.
   lecture.lire = async () => {
     const donnees = await courant.serialRead();
     const octets = donnees ? new Uint8Array(donnees) : null;
+    lecture.derniere = performance.now();
     lecture.enRetard = octets?.length >= PAQUET_SERIE;
     if (octets?.length) recevoir(courant, octets, decodeur);
     return Boolean(octets?.length);
@@ -752,13 +760,18 @@ function blocsMemoire(adresse, nombre) {
 // octets que garde le DAPLink.
 const RATTRAPAGE_MAX = 16;
 
+// Âge de la dernière lecture de la console, en ms, à partir duquel un accès à la mémoire en refait
+// une. Un port série plein, à 115200 bauds, remplit ces 512 octets en 44 ms.
+const CONSOLE_ANCIENNE_MS = 10;
+
 // Un accès à la mémoire prend plusieurs échanges USB. Si les accès s'enchaînent, une seule lecture de
 // la console entre deux ne suit pas un port série plein, et le DAPLink perd des caractères : lire
-// d'abord ce qui attend.
+// d'abord ce qui attend. La dernière lecture, même incomplète, ne dit rien de ce qui est arrivé depuis.
 async function rattraperConsole(courant) {
   const lecture = boucle;
   for (let i = 0; i < RATTRAPAGE_MAX; i += 1) {
-    if (!lecture?.enRetard || lecture.arret || dap !== courant) return;
+    if (!lecture || lecture.arret || dap !== courant) return;
+    if (!lecture.enRetard && performance.now() - lecture.derniere < CONSOLE_ANCIENNE_MS) return;
     await lecture.lire();
   }
 }
@@ -796,12 +809,14 @@ async function accederMemoire(fn) {
         async lire(adresse, nombre) {
           const mots = new Uint32Array(nombre);
           for (const [debut, rang, taille] of blocsMemoire(adresse, nombre)) {
+            await rattraperConsole(courant);
             mots.set(await adi.readBlock(debut, taille), rang);
           }
           return mots;
         },
         async ecrire(adresse, mots) {
           for (const [debut, rang, taille] of blocsMemoire(adresse, mots.length)) {
+            await rattraperConsole(courant);
             await adi.writeBlock(debut, mots.slice(rang, rang + taille));
           }
         },
