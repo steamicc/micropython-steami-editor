@@ -51,13 +51,15 @@ export const BLOCS_RAM = 64;
 // remplissage au milieu), pour que la carte ne compile pas une chaîne géante.
 export const MORCEAU_FICHIER = 3072;
 
-// Délais (ms). invite : interrompre ; reponse : chaque réponse attendue du
+// Délais (ms). invite : interrompre ; renvoi : le même, avant de renvoyer
+// Ctrl-C à une carte qui n'a rien entendu ; reponse : chaque réponse attendue du
 // protocole ; commande : exécution complète d'une commande interne (montage,
 // écriture, version) ; arret : temps laissé au programme pour s'arrêter
 // après Ctrl-C avant d'abandonner l'attente ; silence : après un débordement
 // du DAPLink, attente sans rien recevoir avant de chercher la fin du programme.
 export const DELAIS = Object.freeze({
   invite: DELAI_INVITE_MS,
+  renvoi: 500,
   reponse: 5000,
   commande: 10000,
   arret: 1000,
@@ -983,6 +985,23 @@ export function creerRepl({
     return sortie;
   }
 
+  // L'invite est là, ou le programme dit qu'il s'arrête (l'invite suit, après le
+  // clignotement des LED). Une carte qui démarre n'entend rien pendant près
+  // d'une demi-seconde : false.
+  async function repond() {
+    const signes = [INVITE, 'KeyboardInterrupt'].map(octetsDe);
+    try {
+      return await attendreQue(
+        () => signes.some((signe) => tampon.chercher(signe) >= 0) || undefined,
+        d.renvoi,
+        'invite',
+      );
+    } catch (err) {
+      if (err instanceof ErreurDelai) return false;
+      throw err;
+    }
+  }
+
   // Ctrl-C deux fois, puis Ctrl-B (quitte le REPL brut si la carte y était
   // restée) : true si l'invite « >>> » arrive dans le délai.
   function interrompre() {
@@ -991,6 +1010,7 @@ export function creerRepl({
       await envoyer('\r\x03\x03');
       await attendre(PAUSE_INTERRUPTION_MS);
       await envoyer([CTRL_C, CTRL_B]);
+      if (!(await repond())) await envoyer([CTRL_C, CTRL_B]);
       try {
         await attendreMotif(INVITE, d.invite, 'invite');
         return true;
