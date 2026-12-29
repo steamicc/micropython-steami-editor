@@ -523,7 +523,7 @@ test('the start of the program is the Ctrl-D that ends its code', async () => {
         const recu = [...octets].join();
         const repondre = (texte) =>
           setTimeout(() => ecouteur(Uint8Array.from(texte, (c) => c.charCodeAt(0))));
-        if (recu === '1') repondre('raw REPL; CTRL-B to exit\r\n>');
+        if (recu === '3,1') repondre('raw REPL; CTRL-B to exit\r\n>');
         if (recu === '5,65,1') repondre('R\x01\x80\x00');
         if (recu === '4') repondre('\x04\x04\x04>');
         // The code itself does not start anything.

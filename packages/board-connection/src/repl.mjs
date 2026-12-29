@@ -14,7 +14,7 @@
 // code en UTF-8 et décode lui-même la sortie (TextDecoder en continu).
 //
 // Protocole mesuré sur la V1c (MicroPython 1.29, firmware v0.28.2) :
-// - REPL brut : « \r\x03\x03 », pause, « \x01 » ; la carte répond
+// - REPL brut : « \r\x03\x03 », pause, « \x03\x01 » ; la carte répond
 //   « raw REPL; CTRL-B to exit\r\n> » ;
 // - raw paste (mode principal, avec contrôle de flux, 9,4 ko/s sans perte) :
 //   « \x05A\x01 » → « R\x01 » + fenêtre sur 2 octets (petit-boutiste) ; chaque
@@ -67,6 +67,7 @@ export const TEXTE_FLASH_PLEINE = texteDe(dire('flash-pleine'));
 
 const CTRL_A = 0x01;
 const CTRL_B = 0x02;
+const CTRL_C = 0x03;
 const CTRL_D = 0x04;
 const CTRL_E = 0x05;
 const INVITE = '>>> ';
@@ -670,12 +671,16 @@ export function creerRepl({
     });
   }
 
+  // Une carte qui démarre n'entend pas le premier Ctrl-C, et son main.py peut
+  // commencer pendant la pause : il lirait l'octet qui suit. Ctrl-C le précède
+  // donc encore, dans la même écriture (de même dans interrompre et
+  // remettreAZero).
   async function entrerBrut(op) {
     verifierArret(op);
     await envoyer('\r\x03\x03');
     await attendre(PAUSE_INTERRUPTION_MS);
     tampon.vider();
-    await envoyer([CTRL_A]);
+    await envoyer([CTRL_C, CTRL_A]);
     await attendreMotif(INVITE_BRUT, d.reponse, 'invite-brut');
   }
 
@@ -983,7 +988,7 @@ export function creerRepl({
       rawPaste = null; // le firmware a pu changer (installation)
       await envoyer('\r\x03\x03');
       await attendre(PAUSE_INTERRUPTION_MS);
-      await envoyer('\x02');
+      await envoyer([CTRL_C, CTRL_B]);
       try {
         await attendreMotif(INVITE, d.invite, 'invite');
         return true;
@@ -1307,7 +1312,7 @@ export function creerRepl({
       await envoyer('\r\x03\x03');
       await attendre(PAUSE_INTERRUPTION_MS);
       tampon.vider();
-      await envoyer([CTRL_A]);
+      await envoyer([CTRL_C, CTRL_A]);
       await attendreMotif(INVITE_BRUT, d.reponse, 'invite-brut');
     } catch (err) {
       if (err instanceof ErreurDelai) return false;

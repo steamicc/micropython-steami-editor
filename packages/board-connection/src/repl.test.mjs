@@ -16,6 +16,7 @@ import {
   TEXTE_FLASH_PLEINE,
   DELAI_INVITE_MS,
   PAQUET,
+  PAUSE_INTERRUPTION_MS,
   PAUSE_MS,
   creerRepl,
   estBanniereMicroPython,
@@ -662,6 +663,48 @@ test('arreter : un executer demandé pendant l’arrêt passe après la remise �
   assert.deepEqual(carte.journal.ordre, ['code', 'redemarrage', 'code']);
   assert.equal(carte.journal.mainPy, 0);
 });
+
+// Une carte qui démarre : sourde, puis son main.py tourne et lit ce qui arrive, sauf Ctrl-C qui l'arrête.
+function carteQuiDemarre() {
+  const carte = fausseCarte();
+  const lus = [];
+  let etat = 'demarrage';
+  return {
+    ...carte,
+    lus,
+    demarrer() {
+      if (etat === 'demarrage') etat = 'main';
+    },
+    async ecrire(octets) {
+      if (etat === 'demarrage') return;
+      if (etat === 'main') {
+        const fin = octets.indexOf(3);
+        lus.push(...(fin < 0 ? octets : octets.slice(0, fin)));
+        if (fin < 0) return;
+        etat = 'repl';
+        octets = octets.slice(fin);
+      }
+      await carte.ecrire(octets);
+    },
+  };
+}
+
+for (const [nom, agir] of [
+  ['interrompre', (repl) => repl.interrompre()],
+  ['executer', async (repl) => (await lancer(repl, 'print(1)')).erreur === null],
+  ['arreter', (repl) => repl.arreter()],
+]) {
+  test(`${nom} : un main.py qui démarre pendant la pause est arrêté, et ne lit rien`, async () => {
+    const carte = carteQuiDemarre();
+    const { repl } = replSur(carte, {
+      attendre: async (ms) => {
+        if (ms === PAUSE_INTERRUPTION_MS) carte.demarrer();
+      },
+    });
+    assert.equal(await agir(repl), true);
+    assert.deepEqual(carte.lus, []);
+  });
+}
 
 test('arreter : depuis le REPL normal, redémarre en REPL brut puis revient à >>>', async () => {
   const carte = fausseCarte({ programme: () => ({ sortie: '2\r\n' }) });
