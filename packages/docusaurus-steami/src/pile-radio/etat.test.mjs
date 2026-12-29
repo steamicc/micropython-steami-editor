@@ -80,7 +80,7 @@ describe('module léger etat.mjs', () => {
 
   // Étapes lues dans la source du paquet installé, pas dans une liste figée :
   // une étape occupée ajoutée par une nouvelle version du paquet (épinglée
-  // par le robot suivre-connexion) fait échouer ce test tant que etat.mjs ne
+  // par le robot d'épinglage) fait échouer ce test tant que etat.mjs ne
   // la connaît pas, au lieu de laisser Téléverser et Déconnecter actifs.
   it('estOccupee est celui du paquet, sur toutes les étapes du paquet', () => {
     const source = readFileSync(

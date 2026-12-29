@@ -17,9 +17,9 @@ name: Release
 # job proves who it is with its GitHub OIDC token (id-token: write); the
 # package gets a provenance attestation. Nothing is pushed to main.
 #
-# After a new release of a package, the App dispatches the wiki bot
-# suivre-connexion, which pins the new version in wiki_steami (it also runs
-# daily on a cron). The wiki of the LAB follows both packages with Dependabot.
+# After a new release of a package, the App dispatches the pin bot of the wiki
+# (epinglages.yml), which pins the new version in wiki_steami (it also runs
+# hourly on a cron). The wiki of the LAB follows both packages with Dependabot.
 #
 # After a new editor release or a new release of board-connection or partage, the
 # deploy job dispatches deploy.yml once (the site is never deployed on a plain push).
@@ -301,8 +301,8 @@ jobs:
             echo "::warning::App token unavailable: the wiki bot will run on its cron."
             exit 0
           fi
-          gh workflow run suivre-connexion.yml -R steamicc/wiki_steami \
-            || echo "::warning::Bot suivre-connexion.yml of steamicc/wiki_steami not dispatched: its cron will take over."
+          gh workflow run epinglages.yml -R steamicc/wiki_steami \
+            || echo "::warning::Bot epinglages.yml of steamicc/wiki_steami not dispatched: its cron will take over."
 
   # Separate job so that only it gets actions: write. One deployment per run,
   # even when both folders were released.

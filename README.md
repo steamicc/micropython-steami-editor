@@ -73,19 +73,25 @@ npm run dev -w apps/editor      # development server
 npm run build -w apps/editor    # production build in apps/editor/dist
 ```
 
+- **Pins**: `.github/workflows/epinglages.yml` keeps the files of `apps/editor/epinglage/` up to date
+  (except `partage.json`), every hour, in one pull request merged once `ci` and `pr-title` are green
+  ([how it works](https://github.com/steamicc/epinglages)). The firmware, DAPLink and the radio stack
+  follow the pins of [`wiki_steami`](https://github.com/steamicc/wiki_steami); the examples and the
+  extensions, their releases; the pages of the examples, the two wikis. A version that breaks the CI
+  is held by an issue `epinglage-bloque`: correct this repository, then close the issue. When a new
+  firmware changes a function that the reference describes, correct
+  `apps/editor/src/reference/phrases.mjs`. The label `garder-ouverte` keeps the pull request open.
 - **Firmware**: the MicroPython firmware offered by the editor is a pinned release of
   [`micropython-steami-lib`](https://github.com/steamicc/micropython-steami-lib), named in
   `apps/editor/epinglage/firmware.json` (version and sha256). It is downloaded and checked at
-  each dev or build run, never committed. Update the pin by hand in that file.
+  each dev or build run, never committed.
 - **Examples**: the "Exemples" tab shows a pinned release of
   [`micropython-steami-sample`](https://github.com/steamicc/micropython-steami-sample), named in
   `apps/editor/epinglage/exemples.json` (version and sha256), with the wiki page of each example from
   `pages-exemples.json` beside it. `apps/editor/scripts/exemples.mjs` builds the catalogue at each
   dev or build run, and fails when an example needs a firmware newer than the pinned one.
-  `.github/workflows/suivre-exemples.yml` updates both files once a day through a pull request,
-  merged automatically once `ci` and `pr-title` are green (common guard
-  `.github/scripts/garde-fusion-auto.sh`, label `garder-ouverte` to keep it open): check the titles
-  of the new examples, and correct the vague ones in the table `TITRES_PAR_ID` of `exemples.mjs`.
+  The pull request that pins new examples lists them: check their titles, and correct the vague ones
+  in the table `TITRES_PAR_ID` of `exemples.mjs`.
   The entries, the groups and the order of the list come from `classement.json`, in the same
   release: to move an example, change that file in the sample.
 - **Simulator**: the panel « Simulateur » runs the program without a board. `apps/editor/scripts/simulateur.mjs` puts in
@@ -155,7 +161,7 @@ npm run build -w apps/editor    # production build in apps/editor/dist
   made for a version of the interface that is not one of those of
   `apps/editor/src/simulateur/extensions/harnais.js`. `EXTENSIONS_LOCALES=<folder or zip>` gives a
   local clone of that repository, or an archive that it built, for a trial; it is refused when `CI`
-  is set. `.github/workflows/suivre-extensions.yml` follows the releases, as for the examples.
+  is set.
   One that brings Jacdac modules (`branchements`) and names their Python classes in `utile.classes`
   of `catalogue.json` is plugged alone for a program that takes one of them from `jacdac`; the
   program waits for it 3 s at most (`extensions/duSite.mjs`).
