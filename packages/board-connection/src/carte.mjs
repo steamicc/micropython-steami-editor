@@ -200,15 +200,18 @@ const francaise = (err, etape) =>
 // Une ErreurLecteur dans l'état.
 const poserErreur = ({ message, raison, dit }) => ({ erreur: message, raison, erreurDite: dit });
 
-// Promesse rejetée à la perte de la connexion, avec le message à afficher.
+// Les appels à rejeter à la perte de la connexion, avec le message à afficher. Pas une promesse
+// commune à passer à Promise.race : chaque appel y laisserait une réaction, gardée en mémoire jusqu'à
+// la déconnexion.
 function nouvellePerte() {
-  let rejeter;
-  const promesse = new Promise((_, reject) => {
-    rejeter = reject;
-  });
-  // Personne ne l'attend peut-être : pas de rejet non traité.
-  promesse.catch(() => {});
-  return { promesse, rejeter };
+  const rejets = new Set();
+  return {
+    rejets,
+    rejeter(erreur) {
+      for (const rejeter of rejets) rejeter(erreur);
+      rejets.clear();
+    },
+  };
 }
 
 // Fait passer une commande USB après les précédentes de la même connexion.
@@ -235,7 +238,11 @@ function executer(courant, commande) {
 function executerSansAttendre(courant, commande) {
   const resultat = executer(courant, commande);
   if (!perte) return resultat;
-  return Promise.race([resultat, perte.promesse]);
+  const { rejets } = perte;
+  return new Promise((resolve, reject) => {
+    rejets.add(reject);
+    resultat.then(resolve, reject).finally(() => rejets.delete(reject));
+  });
 }
 
 // La carte n'est plus utilisable (débranchée, lecture série en erreur) : on

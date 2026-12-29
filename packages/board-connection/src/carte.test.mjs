@@ -4,6 +4,8 @@
 // Un test raté est remis en ordre par afterEach, et chaque test a un délai
 // maximal : une promesse qui ne se résout plus (une écriture qui bloque, par
 // exemple) fait échouer ce test, nommé, au lieu de bloquer toute la suite.
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { afterEach, test as testNode } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -1907,6 +1909,22 @@ test('mémoire : un accès long laisse passer la console, même après une lectu
   assert.deepEqual(recus, [...envoyes], 'tous les octets, dans l’ordre');
   assert.deepEqual(derniere.chevauchements, []);
   retirer();
+  await quitter(t, desabonner);
+});
+
+test('mémoire : rien ne reste d’un accès terminé, la connexion ouverte', async (t) => {
+  const desabonner = await demarrer(t);
+  const rendus = [];
+  for (let i = 0; i < 20; i += 1) {
+    rendus.push(new WeakRef(await carte.accederMemoire(() => ({ i }))));
+  }
+  setFlagsFromString('--expose-gc');
+  const ramasser = runInNewContext('gc');
+  await attendre();
+  ramasser();
+  const restes = rendus.filter((ref) => ref.deref()).length;
+  // Le dernier peut encore servir à la file des commandes.
+  assert.ok(restes <= 1, `${restes} résultats gardés en mémoire`);
   await quitter(t, desabonner);
 });
 
