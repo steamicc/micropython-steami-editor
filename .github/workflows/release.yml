@@ -310,8 +310,8 @@ jobs:
   # The github-pages environment accepts runs on the branch main and on the
   # tags editor-v*. With a new editor tag, deploy.yml runs on that tag. With
   # only a new tag of a package, deploy.yml runs on main (a package
-  # tag would be refused by the environment) and checks out that tag, which is
-  # the release commit of this run.
+  # tag would be refused by the environment). It builds the commit it runs on:
+  # when main has moved since this release, the newer commit goes online.
   deploy:
     name: Deploy the editor
     needs: release
@@ -332,8 +332,8 @@ jobs:
         run: |
           if [ -n "$EDITOR_TAG" ]; then
             echo "Deploying $EDITOR_TAG."
-            gh workflow run deploy.yml -R "$GITHUB_REPOSITORY" --ref "$EDITOR_TAG" -f ref="$EDITOR_TAG"
+            gh workflow run deploy.yml -R "$GITHUB_REPOSITORY" --ref "$EDITOR_TAG"
           else
-            echo "Deploying $PACKAGE_TAG (workflow run on main)."
-            gh workflow run deploy.yml -R "$GITHUB_REPOSITORY" --ref main -f ref="$PACKAGE_TAG"
+            echo "Deploying main, for $PACKAGE_TAG."
+            gh workflow run deploy.yml -R "$GITHUB_REPOSITORY" --ref main
           fi

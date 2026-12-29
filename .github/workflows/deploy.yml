@@ -2,20 +2,17 @@ name: Deploy
 
 # Publishes the editor (apps/editor) on GitHub Pages, at https://python.steami.cc.
 # Never on a push: release.yml dispatches this workflow after a new editor-vX.Y.Z
-# release (run on that tag) or, when only the package was released, after a new
-# board-connection-vX.Y.Z release (run on main, input ref: that tag; the
+# release (run on that tag) or, when only a package was released, after a new
+# board-connection-vX.Y.Z or partage-vX.Y.Z release (run on main; the
 # github-pages environment only accepts main and editor-v* tags). It can also be
-# run by hand from the Actions tab (input ref: a branch, a tag or a commit; main
-# by default).
+# run by hand from the Actions tab, on main or on an editor-v* tag.
+#
+# It always builds the commit of the run, and has no input to choose another one:
+# GitHub Pages knows a deployment by that commit only. With other content under
+# it, the next deployment of the commit reports success and changes nothing (#686).
 
 on:
   workflow_dispatch:
-    inputs:
-      ref:
-        description: Branch, tag or commit to deploy
-        required: true
-        default: main
-        type: string
 
 permissions:
   contents: read
@@ -40,7 +37,6 @@ jobs:
       # The whole history: the footer shows the version read from git describe.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -64,6 +60,10 @@ jobs:
         env:
           TELECHARGEMENTS: ${{ github.workspace }}/.telechargements
         run: npm run build -w apps/editor
+
+      # Read back from the site by the last step.
+      - name: Write the commit in the site
+        run: echo "$GITHUB_SHA" >apps/editor/dist/commit.txt
 
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
@@ -95,3 +95,9 @@ jobs:
         id: deploy-3
         if: steps.deploy-2.outcome == 'failure'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+      # A success of GitHub Pages does not prove that the site has changed (#686).
+      - name: Check that the site serves this commit
+        env:
+          SITE: ${{ steps.deploy-1.outputs.page_url || steps.deploy-2.outputs.page_url || steps.deploy-3.outputs.page_url }}
+        run: .github/scripts/verifier-mise-en-ligne.sh "$SITE" "$GITHUB_SHA"
