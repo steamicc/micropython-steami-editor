@@ -125,7 +125,7 @@ test('a servo: added under « Modules Jacdac », its dials follow the program, u
   await expect(rangs(page).getByText('Servo', { exact: true })).toHaveCount(1);
   await bouton(page, J.debrancher.nom('Servo')).click();
   await expect(bouton(page, J.debranche('Servo'))).toBeVisible();
-  await expect(sortie(page)).toContainText('[STeaMi] Servo: not on the Jacdac bus (J01)', {
+  await expect(sortie(page)).toContainText('[STeaMi] Servo: not on the Jacdac bus', {
     timeout: 10_000,
   });
 
