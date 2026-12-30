@@ -945,18 +945,32 @@ function indentation(texte) {
   return null;
 }
 
-// Whether the line at this place is in the body of a def, however deep.
-function dansUneFonction(texte, place) {
+// Where the outermost def whose body has the line at this place begins, or -1.
+function debutDeFonction(texte, place) {
   const lignes = texte.slice(0, place).split('\n');
   const retrait = (l) => l.match(/^\s*/)[0].length;
   let niveau = retrait(lignes.pop() + texte.slice(place).split('\n')[0]);
-  for (const ligne of lignes.reverse()) {
+  let trouve = -1;
+  for (let i = lignes.length - 1; i >= 0 && niveau > 0; i -= 1) {
+    const ligne = lignes[i];
     if (!ligne.trim() || ligne.trim().startsWith('#') || retrait(ligne) >= niveau) continue;
-    if (/^\s*(async\s+)?def\s/.test(ligne)) return true;
+    if (/^\s*(async\s+)?def\s/.test(ligne)) trouve = i;
     niveau = retrait(ligne);
-    if (niveau === 0) return false;
   }
-  return false;
+  return trouve < 0 ? -1 : lignes.slice(0, trouve).join('\n').length;
+}
+
+// The names that the lines of an extract, once written, have in the place of `variable`: an object
+// that the program had already keeps its name.
+function nomsEcrits(extrait, ecrit, variable) {
+  const membres = [...extrait.matchAll(/\b([a-z_]+)\.([a-z]\w*)/g)].filter(
+    ([, n]) => n === variable,
+  );
+  return new Set(
+    membres.flatMap(([, , membre]) =>
+      [...ecrit.matchAll(new RegExp(`\\b(\\w+)\\.${membre}\\b`, 'g'))].map(([, nom]) => nom),
+    ),
+  );
 }
 
 function verifier(avant, curseur, fiche, fonction) {
@@ -990,15 +1004,19 @@ function verifier(avant, curseur, fiche, fonction) {
   // In the body of a function, the object may be made further down the module: the
   // function reads it when it is called, not when it is defined. The function may also
   // have made it itself, above the line.
-  const dedans = dansUneFonction(apres, resultat.curseur);
-  const portee = dedans ? apres : fin;
-  const corps = dedans ? fin.slice(fin.lastIndexOf('\ndef ')) : '';
-  const besoins = fonction.extrait.matchAll(/\b([a-z_]+)\.[a-z]/g);
-  for (const [, nom] of besoins) {
-    if (nom !== fiche.variable) continue;
-    if (new RegExp(`^ +${nom} = (\\w+\\.)?\\w+\\(\\)`, 'm').test(corps)) continue;
-    const objet = new RegExp(`^([a-z_0-9]+) = (\\w+\\.)?\\w+\\(\\)`, 'm');
-    assert.match(portee, objet, ou);
+  const debut = debutDeFonction(apres, resultat.curseur);
+  const portee = debut < 0 ? fin : apres;
+  const corps = debut < 0 ? '' : fin.slice(debut);
+  const ecrit = fin.split('\n').slice(-resultat.nombre).join('\n');
+  if (!fiche.variable || !fonction.extrait.includes(`${fiche.variable}.`)) return apres;
+  const noms = nomsEcrits(fonction.extrait, ecrit, fiche.variable);
+  assert.ok(noms.size > 0, `${ou}\n-->\n${apres}`);
+  for (const nom of noms) {
+    const cree = `${nom} = (\\w+\\.)?\\w+\\(\\)`;
+    const la =
+      new RegExp(`^(\\S.*; *)?${cree}`, 'm').test(portee) ||
+      new RegExp(`^ +${cree}`, 'm').test(corps);
+    assert.ok(la, `${nom} is not made: ${ou}\n-->\n${apres}`);
   }
   return apres;
 }
@@ -1019,7 +1037,7 @@ test('every extract, at every line of these programs', { timeout: 120_000 }, () 
   }
 });
 
-// The examples are put there by the build: not in a fresh clone.
+// The examples are put there by the build: not in a fresh clone. CI runs this test after it.
 const EXEMPLES = new URL('../../public/exemples/', import.meta.url);
 test('the programs of the examples', { skip: !existsSync(EXEMPLES), timeout: 120_000 }, () => {
   const programmes = readdirSync(EXEMPLES, { recursive: true })
@@ -1030,7 +1048,7 @@ test('the programs of the examples', { skip: !existsSync(EXEMPLES), timeout: 120
     .map((f) => f.contenu);
   const extraits = FICHES.flatMap((fiche) => fiche.fonctions.map((f) => [fiche, f]));
   let n = 0;
-  for (const programme of programmes.filter((_, i) => i % 5 === 0)) {
+  for (const programme of programmes) {
     const lignes = [...programme.matchAll(/\n/g)].map((m) => m.index);
     for (let i = 0; i < 6; i += 1) {
       const place = lignes[Math.floor((i * lignes.length) / 6)] + (i % 2);
