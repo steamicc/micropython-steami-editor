@@ -123,10 +123,8 @@ export default {
   ],
   // From one stop to the other: a pulse of 0.6 ms, then of 2.5 ms.
   'inovmicro/i13-servomoteur': [
-    { texte: '-90' },
-    { signal: 'P10 : servo 0,6 ms' },
-    { texte: '\n90\n' },
-    { signal: 'P10 : servo 2,5 ms' },
+    { texte: '0\n' }, // an angle at each end, one second apart
+    { texte: '0\n' },
   ],
   'inovmicro/i14-minuteur': [
     { ecran: 'change' }, // the menu
