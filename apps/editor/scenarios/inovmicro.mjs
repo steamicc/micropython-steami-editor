@@ -1,5 +1,6 @@
 // Scenarios of the I-Novmicro examples: what a pupil does on the board and what must be seen.
 // The page is muted: its message shows that the program reached tone().
+import { groupe } from '../scripts/scenario.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 
 const SON = TEXTES.simulateurSonCoupe;
@@ -175,4 +176,23 @@ export default {
     { appuyer: 'A' },
     { texte: 'Pause.' },
   ],
+  // The station: the collecting board starts first, then shows each measure of the other one, that
+  // sends it every 4 to 6 seconds.
+  ...groupe(
+    {
+      emettrice: 'inovmicro/i16-station-emettrice',
+      collectrice: 'inovmicro/i16-station-collectrice',
+    },
+    [
+      { ecran: 'change', carte: 'collectrice' },
+      ...[21, 30].flatMap((temperature) => [
+        { regler: { temperature }, carte: 'emettrice' },
+        { texte: `Envoi temp = ${temperature}`, carte: 'emettrice', delai: 12000 },
+        { ecran: 'change', carte: 'emettrice' },
+        { texte: ` : temp = ${temperature}`, carte: 'collectrice' },
+        { ecran: 'change', carte: 'collectrice' },
+      ]),
+    ],
+    { emettrice: 2000 },
+  )('emettrice', 'collectrice'),
 };

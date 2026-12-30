@@ -238,6 +238,21 @@ export default {
     { texte: 'Abracadabra !' },
     { ecran: 'change' },
   ],
+  // The program takes 4.7 °C off and adds 33 % to the humidity: a room at 26.7 °C and 38 % is at
+  // 22.0 °C and 51 %. Each verdict has its own face.
+  'projets/visage-confort': [
+    { regler: { temperature: 26.7, humidite: 38 } },
+    { texte: 'temp: 22.0 hum: 51 IDEAL' },
+    ...[
+      [{ temperature: 40 }, 'temp: 35.3 hum: 51 CHAUD'],
+      [{ temperature: 15 }, 'temp: 10.3 hum: 51 FROID'],
+      [{ temperature: 26.7, humidite: 70 }, 'temp: 22.0 hum: 93 HUMIDE'],
+      [{ humidite: 10 }, 'temp: 22.0 hum: 13 SEC'],
+      [{ humidite: 50 }, 'CORRECT'],
+      [{ humidite: 38 }, 'temp: 22.0 hum: 51 IDEAL'],
+    ].flatMap(([regler, texte]) => [{ ecran: 'change' }, { regler }, { texte }]),
+    { ecran: 'change' },
+  ],
   // The hand jumps from one line to the other.
   'projets/vitesse': [
     { regler: { distance: 900 } },

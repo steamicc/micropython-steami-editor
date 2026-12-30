@@ -7,7 +7,7 @@ const GALERIE = [
 ];
 
 // ecran/deux-valeurs: the rows of the two values, and those of the verdict below them.
-const VALEURS = [90, 120];
+const VALEURS = [90, 140];
 const VERDICT = [198, 218];
 // A measure that changes the verdict, then one that brings it back. The measures stay away from the
 // limits: the sensor rounds them.
