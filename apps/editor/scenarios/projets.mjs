@@ -263,4 +263,40 @@ export default {
     { regler: { distance: 100 } },
     { texte: 'm/s, en 0.' },
   ],
+  // The orders are drawn at random and only shown on the screen: nobody obeys, each round ends
+  // after 5 s.
+  'projets/reflexes': [
+    { texte: 'A : partir' },
+    { appuyer: 'A' },
+    { ecran: 'change' },
+    { texte: 'Manche 1 : ', delai: 12_000 },
+    { texte: ', 5000 ms' },
+    { texte: 'Manche 2 : ', delai: 12_000 },
+  ],
+  'projets/instrument-air': [
+    { texte: 'Placer la main' },
+    { regler: { distance: 80 } },
+    { texte: 'DO medium : 523 Hz' },
+    { ecran: 'change' },
+    { regler: { distance: 260 } },
+    { texte: 'SOL medium : 784 Hz' },
+    // 1 cm past the limit of a note, it changes; before, it does not
+    { regler: { distance: 225 } },
+    { regler: { distance: 215 } },
+    { texte: 'MI medium : 659 Hz' },
+    { regler: { roulis: 40 } },
+    { texte: 'MI aigu : 1318 Hz' },
+    { regler: { roulis: -40 } },
+    { texte: 'MI grave : 330 Hz' },
+    { ecran: 'change' },
+  ],
+  'projets/morse-micro': [
+    { texte: "J'écoute, seuil :" },
+    { regler: { son: 90 } },
+    { attendre: 600 },
+    { regler: { son: 40 } },
+    { texte: 'Trait -> -' },
+    { texte: 'Lettre : T' },
+    { ecran: 'change' },
+  ],
 };
