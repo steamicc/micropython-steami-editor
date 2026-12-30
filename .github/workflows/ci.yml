@@ -66,6 +66,12 @@ jobs:
           # This build has just dated what it used.
           find .telechargements -type f -mtime +7 -delete
 
+      # npm test skips it: it needs the examples that the build has just put in public/.
+      - name: Test the insertion of extracts in the examples
+        run: >-
+          node --test --test-name-pattern="^the programs of the examples$"
+          apps/editor/src/reference/insertion.test.mjs
+
       # The archive that release.yml attaches to a release, twice: the wiki needs the same
       # sources to give the same bytes. The end-to-end tests in Chromium run in it.
       - name: Build the archive of the demo for the wiki
