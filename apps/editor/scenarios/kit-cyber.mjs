@@ -18,9 +18,9 @@ const prets = (...cartes) => [
   ...cartes.map((carte) => ({ texte: PRET, carte })),
   { attendre: 2000 },
 ];
-// The servo of the safe on P10: -90° (closed) or 0° (open).
-const FERME = 'P10 : servo 0,6 ms';
-const OUVERT = 'P10 : servo 1,55 ms';
+// The state of the safe, « fermé » or « ouvert », in the middle of its screen: the icons of the
+// radio, at the top, also change when it refuses a password.
+const ETAT = [100, 140];
 
 export default {
   // The same program on every board: A sends « Bonjour ! », that the others scroll.
@@ -84,29 +84,29 @@ export default {
   // The safe opens with the right password only.
   ...groupe({ coffre: 'kit-cyber/ch07-coffre-fort', emettrice: 'kit-cyber/ch07-emettrice' }, [
     ...prets('coffre', 'emettrice'),
-    { signal: FERME, carte: 'coffre' },
+    { ecran: 'fige', lignes: ETAT, carte: 'coffre' },
     { appuyer: 'B', carte: 'emettrice' },
     { attendre: 3000 },
-    { signal: FERME, carte: 'coffre' },
+    { ecran: 'fige', lignes: ETAT, carte: 'coffre' },
     { appuyer: 'A', carte: 'emettrice' },
-    { signal: OUVERT, carte: 'coffre' },
+    { ecran: 'change', lignes: ETAT, carte: 'coffre' },
   ])('coffre', 'emettrice'),
   // The dictionary attack: password is the eighth word.
   ...groupe({ coffre: 'kit-cyber/ch07-coffre-fort', attaquante: 'kit-cyber/ch08-attaquante' }, [
     ...prets('coffre', 'attaquante'),
-    { signal: FERME, carte: 'coffre' },
-    { signal: OUVERT, carte: 'coffre', delai: LONG },
+    { ecran: 'fige', lignes: ETAT, carte: 'coffre' },
+    { ecran: 'change', lignes: ETAT, carte: 'coffre', delai: LONG },
   ])('attaquante'),
 
   // The fingerprint of the password opens the safe.
   ...groupe({ coffre: 'kit-cyber/ch09-coffre-fort', emettrice: 'kit-cyber/ch09-emettrice' }, [
     ...prets('coffre', 'emettrice'),
-    { signal: FERME, carte: 'coffre' },
+    { ecran: 'fige', lignes: ETAT, carte: 'coffre' },
     { appuyer: 'B', carte: 'emettrice' },
     { attendre: 3000 },
-    { signal: FERME, carte: 'coffre' },
+    { ecran: 'fige', lignes: ETAT, carte: 'coffre' },
     { appuyer: 'A', carte: 'emettrice' },
-    { signal: OUVERT, carte: 'coffre' },
+    { ecran: 'change', lignes: ETAT, carte: 'coffre' },
   ])('coffre', 'emettrice'),
   // The starting programs: the password in clear, and a fingerprint left empty: closed.
   ...groupe(
@@ -121,7 +121,7 @@ export default {
       { appuyer: 'A', carte: 'emettrice' },
       { texte: trame('password'), carte: 'ecoute' },
       { attendre: 1000 },
-      { signal: FERME, carte: 'coffre' },
+      { ecran: 'fige', lignes: ETAT, carte: 'coffre' },
     ],
   )('coffre', 'emettrice'),
 
