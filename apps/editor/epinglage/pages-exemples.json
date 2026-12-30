@@ -866,6 +866,11 @@
     "page": "Les couleurs",
     "site": "wiki STeaMi"
   },
+  "ecran/deux-valeurs": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/explorer/ecran",
+    "page": "Écran",
+    "site": "wiki STeaMi"
+  },
   "ecran/formes": {
     "url": "https://wiki.steami.cc/docs/software/micropython/explorer/ecran/dessiner/formes",
     "page": "Les formes",
