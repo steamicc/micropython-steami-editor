@@ -2,7 +2,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { ongletInitial, entreeDuManifeste, fichierBlocs, proprietesEssai } from './logique.mjs';
+import {
+  ongletInitial,
+  entreeDuManifeste,
+  fichierBlocs,
+  proprietesEssai,
+  texteImage,
+} from './logique.mjs';
 
 test('ongletInitial : « Blocs » par défaut', () => {
   assert.equal(ongletInitial(''), 'blocs');
@@ -24,6 +30,17 @@ test('entreeDuManifeste : un nom absent lève une erreur claire', () => {
     /<Blocs sample="a\/inconnu">.*static\/blocs\/blocs\.json/,
   );
   assert.throws(() => entreeDuManifeste(undefined, 'a/inconnu'), /a\/inconnu/);
+});
+
+test('texteImage : altMakecode décrit seulement l’image de MakeCode', () => {
+  const textes = { alt: 'répéter', altMakecode: 'quand A est pressé' };
+  assert.equal(texteImage(textes, true), 'quand A est pressé');
+  assert.equal(texteImage(textes, false), 'répéter');
+});
+
+test('texteImage : sans altMakecode, alt vaut pour les deux images', () => {
+  assert.equal(texteImage({ alt: 'répéter' }, true), 'répéter');
+  assert.equal(texteImage({ alt: 'répéter', altMakecode: '' }, true), 'répéter');
 });
 
 test('fichierBlocs : la même règle est dans plugins/blocs de chaque site', () => {
