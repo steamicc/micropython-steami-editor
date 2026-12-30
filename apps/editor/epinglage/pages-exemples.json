@@ -867,8 +867,8 @@
     "site": "wiki STeaMi"
   },
   "ecran/deux-valeurs": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/explorer/ecran",
-    "page": "Écran",
+    "url": "https://wiki.steami.cc/docs/software/micropython/explorer/ecran/widgets/titre-valeur-barre#deux-valeurs-côte-à-côte",
+    "page": "Deux valeurs côte à côte",
     "site": "wiki STeaMi"
   },
   "ecran/formes": {
