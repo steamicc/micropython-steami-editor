@@ -38,6 +38,10 @@ A pull request that cannot change the editor (documentation, other workflows, im
 the sharing service, components of the wikis) goes without them: `apps/editor/scripts/tri-e2e.mjs`
 lists these paths, and any other path runs the tests. On `main`, they always run.
 
+In CI, a part that no longer moves is cut after 15 minutes (`globalTimeout`). Each minute, its log
+gives the tests under way and the free memory (`apps/editor/scripts/suivi-e2e.mjs`): the last of
+these lines says where it stopped.
+
 Firefox and Safari have no WebUSB: the simulated board adds it, so that the rest of the page is
 tested there too, and the tests "without WebUSB" of `carte.spec.mjs` show the page as it really is
 in these browsers. What the browsers do differently (clipboard, names of the downloads) is in

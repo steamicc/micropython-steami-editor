@@ -79,8 +79,14 @@ const reglageEssai = ecrireReglage('reglage.json', {
 // A build takes a few seconds, and minutes when GitHub is slow to give what a new pin asks for.
 const CONSTRUCTION_MS = 300_000;
 
+// In CI, a run that no longer moves is cut while its log can still be kept: a machine that the job
+// limit stops may leave none. A part takes 5 to 10 minutes, builds included.
+const LIMITE_CI_MS = 15 * 60_000;
+
 export default defineConfig({
   forbidOnly: !!process.env.CI,
+  globalTimeout: process.env.CI ? LIMITE_CI_MS : 0,
+  reporter: process.env.CI ? [['dot'], ['./scripts/suivi-e2e.mjs']] : 'list',
   testDir: './e2e',
   // Each test stands alone: the parts of CI (--shard) can then cut inside a file.
   fullyParallel: true,

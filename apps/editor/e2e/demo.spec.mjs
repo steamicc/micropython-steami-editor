@@ -171,9 +171,11 @@ test('Dino Steam: Space starts it, lose, play again; the page of the wiki does n
   await expect.poll(() => image(cadre)).not.toBe(vide);
   await changeApres(cadre, () => page.keyboard.press(' '));
   for (const touche of ['ArrowDown', 'ArrowUp', 'a']) await page.keyboard.press(touche);
-  await perdre(cadre);
-  // Space is MENU after a click on another button of the board too.
+  // Space is MENU after a click on another button of the board too. The click comes during the
+  // game: just before Space, the program could read both presses at once, and wait_for_press()
+  // would then give A and forget MENU.
   await bouton(cadre, SIMU.simulateurBoutons.A).click();
+  await perdre(cadre);
   await changeApres(cadre, () => page.keyboard.press(' '));
   await expect(etat(cadre, 'marche')).toBeVisible();
   expect(await page.evaluate(() => window.scrollY)).toBe(haut);
