@@ -6,9 +6,33 @@ const GALERIE = [
   ...['CONFUSED', 'COOL', 'SKULL', 'YES', 'NO', 'HEART', 'SOURIRE'],
 ];
 
+// ecran/deux-valeurs: the rows of the two values, and those of the verdict below them.
+const VALEURS = [90, 120];
+const VERDICT = [198, 218];
+// A measure that changes the verdict, then one that brings it back. The measures stay away from the
+// limits: the sensor rounds them.
+const allerRetour = (dehors, dedans) =>
+  [dehors, dedans].flatMap((regler) => [{ regler }, { ecran: 'change', lignes: VERDICT }]);
+
 export default {
   // Draws once, then ends.
   'ecran/couleurs': [{ ecran: 'change' }, { fin: true }],
+  // Comfortable from 19 to 24 °C with 40 to 60 % of humidity. Nothing in the console.
+  'ecran/deux-valeurs': [
+    { regler: { temperature: 21, humidite: 50 } },
+    { ecran: 'change' },
+    { attendre: 2500 }, // one measure per second: the first one may come before the settings
+    { ecran: 'fige', lignes: VERDICT },
+    // The value alone: with another verdict, the next step would see no change.
+    { regler: { temperature: 23 } },
+    { ecran: 'change', lignes: VALEURS },
+    ...allerRetour({ temperature: 26 }, { temperature: 21 }),
+    ...allerRetour({ temperature: 17 }, { temperature: 21 }),
+    { regler: { humidite: 55 } },
+    { ecran: 'change', lignes: VALEURS },
+    ...allerRetour({ humidite: 65 }, { humidite: 50 }),
+    ...allerRetour({ humidite: 35 }, { humidite: 50 }),
+  ],
   'ecran/formes': [{ ecran: 'change' }, { fin: true }],
   // One measure per second: the curve follows the pressure.
   'ecran/graphe': [
