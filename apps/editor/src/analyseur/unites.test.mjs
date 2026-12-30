@@ -46,6 +46,19 @@ test('formaterInstant: a sample from the start, in ms with 3 decimals, none lost
   assert.equal(formaterInstant(20000, 1000), '20\u202f000,000 ms');
 });
 
+test('before the edge of a triggered capture, the times are negative', () => {
+  assert.equal(formaterInstant(900, 100000, 1000), '\u22121,000 ms');
+  assert.equal(formaterInstant(1000, 100000, 1000), '0,000 ms');
+  assert.deepEqual(graduations({ de: 0, a: 10000 }, 100000, 1000), [
+    '\u221210 ms',
+    '10 ms',
+    '30 ms',
+    '50 ms',
+    '70 ms',
+    '90 ms',
+  ]);
+});
+
 test('graduations: 6 times from the start to the end of the window, one unit', () => {
   assert.deepEqual(graduations({ de: 0, a: 1000 }, 100000), [
     '0 ms',

@@ -104,6 +104,11 @@ test('csvDeCapture: BOM, semicolons, CRLF, decimal comma', () => {
   );
 });
 
+test('csvDeCapture: 0 ms at the edge of a triggered capture', () => {
+  const c = { broches: ['P1'], frequence: 1000, echantillons: Uint8Array.of(1, 0), front: 1 };
+  assert.equal(csvDeCapture(c), '\uFEFFtemps (ms);P1\r\n-1,000;1\r\n0,000;0\r\n');
+});
+
 test('nomDuCsvCapture', () => {
   assert.equal(nomDuCsvCapture('Mon projet'), 'Mon projet-analyseur.csv');
 });

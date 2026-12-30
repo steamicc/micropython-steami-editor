@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { ouvrirCarteReelle } from '../carte/replReel.mjs';
+import { sansCodeMachine } from '../simulateur/codeMachine.mjs';
+import { lireCapture } from './lecture.mjs';
 import {
   ATTENTE_FRONT_S,
   BROCHES_PORT_A,
@@ -100,7 +103,7 @@ test('without trigger there is no wait and the timer starts at once', () => {
 
 test('the script prints the output protocol', () => {
   const s = scriptCapture(base);
-  assert.ok(s.includes("print('LA:DEBUT', n, flags)"));
+  assert.ok(s.includes("print('LA:DEBUT', n, flags, debut, avant)"));
   assert.ok(s.includes("print('LA:FIN')"));
   assert.ok(s.includes("print('LA:ERREUR_DMA', flags)"));
   assert.ok(s.includes('3072'));
@@ -137,4 +140,191 @@ test('the finally clears EN before resetting the DMA channel', () => {
   const en = fin.indexOf('mem32[CCR] &= ~1');
   assert.ok(en > 0, 'EN cleared in the finally');
   assert.ok(fin.indexOf('mem32[CCR] = 0', en) > en, 'CCR written to 0 after EN is cleared');
+});
+
+// --- Run by a real MicroPython, without its machine code ---------------------------------------
+// The registers move the time: `pas` samples for each read of the pins or of the count of the DMA,
+// and 3 for each access of Python. The level of P1 is that of `niveaux`: [from this sample, level].
+const FAUX = ({ niveaux, pas, limite }) => `def _faux():
+    import builtins, sys, time
+    niveaux = ${JSON.stringify(niveaux)}
+    TIM1, DMA, CANAL = 0x40012C00, 0x40020400, 0x40020480
+    r = {}
+    class etat:
+        t = 0.0
+        pris = 0
+        reste = n = 0
+        tampon = None
+    def niveau(t):
+        v = 1
+        for de, x in niveaux:
+            if t >= de:
+                v = x
+        return v
+    def avancer(d):
+        if not (r.get(TIM1, 0) & 1 and r.get(CANAL, 0) & 1):
+            return
+        etat.t += d
+        while etat.pris <= etat.t:
+            if not etat.reste:
+                return                        # one-shot: over
+            i = etat.n - etat.reste
+            s = niveau(etat.pris) << 5 | 0xf01f
+            etat.tampon[2 * i] = s & 0xff
+            etat.tampon[2 * i + 1] = s >> 8
+            etat.pris += 1
+            etat.reste -= 1
+            if not etat.reste:
+                r[DMA] = r.get(DMA, 0) | 0x02000000
+                if r[CANAL] & 0x20:
+                    etat.reste = etat.n
+    def lire(a, d):
+        avancer(d)
+        if a == 0x48000010:
+            return niveau(etat.t) << 5
+        return etat.reste if a == CANAL + 4 else r.get(a, 0)
+    def ecrire(a, v):
+        if a == CANAL + 4:
+            etat.n = etat.reste = v
+        r[a] = v
+        if a == DMA + 4:
+            r[DMA] = 0
+    class Registre:
+        def __init__(self, a):
+            self.a = a
+        def __getitem__(self, i):
+            return lire(self.a + 4 * i, ${pas} if self.a in (0x48000010, CANAL + 4) else 0)
+        def __setitem__(self, i, v):
+            ecrire(self.a + 4 * i, v)
+    class Memoire:
+        def __getitem__(self, a):
+            return lire(a, 3)
+        def __setitem__(self, a, v):
+            avancer(3)
+            ecrire(a, v)
+    builtins.ptr32 = Registre
+    class ptr16:
+        def __init__(self, o):
+            self.o = o
+        def __getitem__(self, i):
+            return self.o[2 * i] | self.o[2 * i + 1] << 8
+    builtins.ptr16 = ptr16
+    class machine:
+        mem32 = Memoire()
+        class Pin:
+            IN = 0
+            def __init__(self, *a):
+                pass
+        def freq():
+            return (64000000,) * 4
+    class uctypes:
+        def addressof(b):
+            etat.tampon = b
+            return 0x20001000
+    class faux_time:
+        def ticks_ms():
+            return int(etat.t * ${limite})
+        ticks_diff = time.ticks_diff
+    builtins.essai = lambda: print('ARRET', r[TIM1], r[CANAL])
+    sys.modules.update({'machine': machine, 'uctypes': uctypes, 'time': faux_time})
+_faux()
+del _faux
+`;
+
+// limite: the ms of the clock for each sample.
+async function essayer({ niveaux, pas = 0.6, limite = 0.001, declenchement }) {
+  const reglages = { ...base, frequence: 1000000, echantillons: 2000, declenchement };
+  const carte = await ouvrirCarteReelle();
+  const repl = carte.brancher();
+  const jouer = async (code) => {
+    let sortie = '';
+    const { erreur } = await repl.executer(code, {
+      surSortie: (t) => (sortie += typeof t === 'string' ? t : new TextDecoder().decode(t)),
+    });
+    assert.equal(erreur, null);
+    return sortie;
+  };
+  await jouer(FAUX({ niveaux, pas, limite }));
+  // Plain Python reads bytes where viper reads 16 bits.
+  const script = sansCodeMachine(scriptCapture(reglages)).replace(
+    '_la_pack(buf, buf, n)',
+    '_la_pack(ptr16(buf), buf, n)',
+  );
+  const sortie = await jouer(script);
+  // Whatever happens, the timer and the DMA no longer run.
+  assert.match(await jouer('essai()'), /ARRET 0 0/);
+  return { sortie, lire: () => lireCapture(sortie, reglages) };
+}
+
+const PASSE_A_0 = { broche: 'P1', niveau: 0 };
+// The levels as [level, number of samples].
+function suites(echantillons) {
+  const gardees = [];
+  for (const v of echantillons) {
+    if (gardees.at(-1)?.[0] === v) gardees.at(-1)[1] += 1;
+    else gardees.push([v, 1]);
+  }
+  return gardees;
+}
+const proche = (n, attendu, ecart) => assert.ok(Math.abs(n - attendu) <= ecart, `${n}, ${attendu}`);
+
+test('run: the edge comes after a tenth of the samples, in the order of time', async () => {
+  // The buffer has gone round several times; the pin goes back to 1 after 300 samples.
+  const niveaux = [
+    [0, 1],
+    [7000, 0],
+    [7300, 1],
+  ];
+  const { echantillons, front } = (await essayer({ niveaux, declenchement: PASSE_A_0 })).lire();
+  assert.equal(echantillons.length, 2000);
+  proche(front, 200, 5);
+  const [avant, bas, apres] = suites(echantillons);
+  assert.deepEqual(avant, [1, front]);
+  assert.deepEqual(bas, [0, 300]);
+  assert.deepEqual(apres, [1, 2000 - front - 300]);
+});
+
+test('run: an edge that comes early keeps the few samples before it', async () => {
+  const niveaux = [
+    [0, 1],
+    [50, 0],
+  ];
+  const { echantillons, front } = (await essayer({ niveaux, declenchement: PASSE_A_0 })).lire();
+  proche(front, 50, 5);
+  assert.deepEqual(suites(echantillons), [
+    [1, front],
+    [0, 2000 - front],
+  ]);
+});
+
+test('run: a pin already at the level is waited for at the other one first', async () => {
+  const niveaux = [
+    [0, 0],
+    [3000, 1],
+    [3100, 0],
+  ];
+  const { echantillons, front } = (await essayer({ niveaux, declenchement: PASSE_A_0 })).lire();
+  proche(front, 200, 5);
+  assert.deepEqual(suites(echantillons).slice(1), [
+    [1, 100],
+    [0, 2000 - front],
+  ]);
+});
+
+test('run: no edge, and nothing goes on after the message', async () => {
+  const { sortie } = await essayer({ niveaux: [[0, 1]], limite: 1, declenchement: PASSE_A_0 });
+  assert.equal(sortie.trim(), 'LA:AUCUN_FRONT');
+});
+
+test('run: without a trigger, the samples from the start', async () => {
+  const niveaux = [
+    [0, 1],
+    [500, 0],
+  ];
+  const { echantillons, front } = (await essayer({ niveaux, declenchement: null })).lire();
+  assert.equal(front, 0);
+  assert.deepEqual(suites(echantillons), [
+    [1, 500],
+    [0, 1500],
+  ]);
 });

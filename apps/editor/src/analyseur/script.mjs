@@ -2,6 +2,12 @@
 // channel 7, which copies GPIOA_IDR into a 16-bit sample buffer. The DMA part
 // repeats the capture validated on the V1c board (registers, order of the
 // writes, wait on CNDTR, reset), see steamicc/micropython-steami-editor#80.
+//
+// With a trigger, the DMA fills the buffer in a circle from the start, and the timer stops once
+// enough samples follow the edge: those before it are kept, in the same memory. The observer of a
+// line (observation/carte.mjs) never does so, because the program goes on during its capture and
+// may lose the buffer, that a circular DMA would then write over for ever. Here nothing else runs:
+// the buffer is held by _la_run() until its finally has stopped the timer and the DMA.
 
 export const BROCHES_PORT_A = [
   { nom: 'P1', bit: 5 },
@@ -20,9 +26,13 @@ export const ECHANTILLONS = [2000, 5000, 10000, 20000];
 export const ECHANTILLONS_DEFAUT = 10000;
 export const ATTENTE_FRONT_S = 10;
 
+// The share of a triggered capture that comes before the edge, so that the edge is seen.
+export const PART_AVANT = 0.1;
+
 // Reads of GPIOA_IDR per call of the viper wait, after which Python sees a
 // pending Ctrl-C and checks the ATTENTE_FRONT_S limit. Measured on a V1c at
-// 64 MHz: 0.595 us per read (119 ms for 200000), so about 60 ms per call.
+// 64 MHz: 0.595 us per read (119 ms for 200000), so about 60 ms per call. The count of the
+// samples after the edge takes a few reads more for each round.
 const LECTURES_PAR_APPEL = 100000;
 // Bytes of packed samples per base64 line.
 const OCTETS_PAR_LIGNE = 3072;
@@ -54,23 +64,63 @@ function verifier({ broches, frequence, echantillons, declenchement }) {
 
 function fonctionAttente(bit, niveau) {
   return `@micropython.viper
-def _la_wait(armed: int, rounds: int) -> int:
-    # Poll GPIOA_IDR bit ${bit} for at most \`rounds\` reads. The edge is the bit
-    # reaching ${niveau} after it was ${1 - niveau} (armed). On the edge, start TIM1 here
-    # rather than in Python to keep the latency short. Returns 2 on the edge,
-    # otherwise the armed state, to pass back on the next call.
+def _la_wait(e: ptr32, rounds: int) -> int:
+    # Wait for the edge, then for the samples that follow it, at most \`rounds\`
+    # rounds a call. e: [n, samples to keep before the edge, phase, last place in
+    # the ring, samples since the edge, samples to take after it]. Phases: 0 the
+    # pin is at ${niveau}, 1 it was seen at ${1 - niveau} (armed), 2 the edge came,
+    # 3 the timer is stopped. The edge and the count are in one function, so that
+    # nothing slow comes between them.
     idr = ptr32(0x48000010)
     cr1 = ptr32(0x40012C00)
+    cndtr = ptr32(0x40020484)
+    isr = ptr32(0x40020400)
+    n = int(e[0])
+    phase = int(e[2])
     i = 0
-    while i < rounds:
-        if ((idr[0] >> ${bit}) & 1) == ${niveau}:
-            if armed:
-                cr1[0] = 1
-                return 2
-        else:
-            armed = 1
-        i += 1
-    return armed
+    if phase < 2:
+        while i < rounds:
+            if ((idr[0] >> ${bit}) & 1) == ${niveau}:
+                if phase == 1:
+                    # CNDTR before the flag of a whole turn: a turn that ends in
+                    # between is then not missed.
+                    p = n - int(cndtr[0])
+                    if p == n:
+                        p = 0
+                    avant = int(e[1])
+                    if p < avant:
+                        if (int(isr[0]) & 0x02000000) == 0:
+                            avant = p        # the edge came early
+                    e[3] = p
+                    e[4] = 0
+                    e[5] = n - avant
+                    phase = 2
+                    break
+            else:
+                phase = 1
+            i += 1
+    if phase == 2:
+        last = int(e[3])
+        faits = int(e[4])
+        but = int(e[5])
+        while i < rounds:
+            if faits >= but:
+                cr1[0] = 0
+                phase = 3
+                break
+            p = n - int(cndtr[0])
+            if p == n:
+                p = 0
+            d = p - last
+            if d < 0:
+                d += n
+            faits += d
+            last = p
+            i += 1
+        e[3] = last
+        e[4] = faits
+    e[2] = phase
+    return phase
 
 
 `;
@@ -100,28 +150,32 @@ def _la_pack(src: ptr16, dst: ptr8, n: int):
 `;
 }
 
-function demarrage(declenchement) {
-  if (declenchement === null) {
-    return `        mem32[CR1] = 1                     # CEN
+// Without a trigger: the DMA stops by itself at the end of the buffer.
+const DEMARRAGE = `        mem32[CR1] = 1                     # CEN
+        while mem32[CNDTR]:
+            pass
+        debut = avant = 0
 `;
-  }
-  return `        # Wait for the trigger edge in bounded viper chunks so Ctrl-C works.
+
+// The oldest sample is the next one that the DMA would write. A late stop loses as many samples
+// before the edge, hence the count made after it.
+const demarrageSurFront = (avant) => `        e = array.array('i', [n, ${avant}, 0, 0, 0, 0])
+        mem32[CR1] = 1                     # CEN
+        # Bounded viper chunks, so that Ctrl-C works.
         t0 = time.ticks_ms()
-        armed = 0
-        while True:
-            armed = _la_wait(armed, ${LECTURES_PAR_APPEL})
-            if armed == 2:
-                break
-            if time.ticks_diff(time.ticks_ms(), t0) >= ${ATTENTE_FRONT_S * 1000}:
+        while _la_wait(e, ${LECTURES_PAR_APPEL}) != 3:
+            if e[2] < 2 and time.ticks_diff(time.ticks_ms(), t0) >= ${ATTENTE_FRONT_S * 1000}:
                 print('LA:AUCUN_FRONT')
                 return
+        debut = (n - mem32[CNDTR]) % n
+        avant = max(0, n - e[4] - (debut - e[3]) % n)
 `;
-}
 
 /**
  * Builds the MicroPython script that captures the chosen port A pins.
- * Output, one line each: `LA:DEBUT <n> <flags>`, base64 lines of packed
- * samples, `LA:FIN`; or `LA:AUCUN_FRONT`; or `LA:ERREUR_DMA <flags>`.
+ * Output, one line each: `LA:DEBUT <n> <flags> <first> <before>`, base64 lines
+ * of packed samples, `LA:FIN`. The samples are a ring that begins at the sample
+ * <first>, and <before> of them were taken before the edge (0 0 without a trigger); or `LA:AUCUN_FRONT`; or `LA:ERREUR_DMA <flags>`.
  */
 export function scriptCapture({ broches, frequence, echantillons, declenchement = null } = {}) {
   verifier({ broches, frequence, echantillons, declenchement });
@@ -139,7 +193,7 @@ export function scriptCapture({ broches, frequence, echantillons, declenchement 
     fonctions.push('_la_wait');
   }
   return `${attente}${fonctionEmpaquetage(bits)}def _la_run():
-    import gc, sys, time, machine, uctypes, binascii
+    import array, gc, sys, time, machine, uctypes, binascii
     from machine import Pin, mem32
     n = ${echantillons}
     pins = [${entrees}]
@@ -165,13 +219,11 @@ export function scriptCapture({ broches, frequence, echantillons, declenchement 
         mem32[CMAR] = uctypes.addressof(buf)
         mem32[CNDTR] = n
         mem32[MUX] = 0x19                  # DMAREQ_ID = TIM1_UP
-        mem32[CCR] = (3 << 12) | (1 << 10) | (2 << 8) | (1 << 7) | 1   # PL very high, MSIZE 16, PSIZE 32, MINC, EN
+        mem32[CCR] = (3 << 12) | (1 << 10) | (2 << 8) | (1 << 7) | ${declenchement ? '(1 << 5) | ' : ''}1   # PL very high, MSIZE 16, PSIZE 32, MINC, ${declenchement ? 'CIRC, ' : ''}EN
         mem32[PSC] = 0; mem32[ARR] = per - 1; mem32[CNT] = 0
         mem32[EGR] = 1
         mem32[DIER] = 1 << 8               # UDE
-${demarrage(declenchement)}        while mem32[CNDTR]:
-            pass
-        mem32[CR1] = 0; mem32[DIER] = 0
+${declenchement ? demarrageSurFront(Math.round(echantillons * PART_AVANT)) : DEMARRAGE}        mem32[CR1] = 0; mem32[DIER] = 0
         flags = (mem32[ISR] >> (4 * (CH - 1))) & 0xF
         mem32[CCR] = 0
     finally:
@@ -187,7 +239,7 @@ ${demarrage(declenchement)}        while mem32[CNDTR]:
     _la_pack(buf, buf, n)
     m = (n + 1) // 2
     mv = memoryview(buf)[:m]
-    print('LA:DEBUT', n, flags)
+    print('LA:DEBUT', n, flags, debut, avant)
     for i in range(0, m, ${OCTETS_PAR_LIGNE}):
         sys.stdout.write(binascii.b2a_base64(mv[i:i + ${OCTETS_PAR_LIGNE}]).decode())
     print('LA:FIN')

@@ -308,7 +308,7 @@ function Voie({ capture, voie, vue, onPlacer }) {
 // other cursor.
 function annonceDe(position, autre, capture) {
   const phrases = [
-    formaterInstant(position, capture.frequence),
+    formaterInstant(position, capture.frequence, capture.front),
     ...etatA(capture, position).map(({ broche, niveau, change }) =>
       change
         ? TEXTES.analyseurRepereChange(broche, niveau)
@@ -324,7 +324,8 @@ function annonceDe(position, autre, capture) {
 
 // A cursor and its time, moved with the keyboard. autre: the other one, { nom, position }.
 function Repere({ nom, couleur, position, autre, capture, onTouche }) {
-  const temps = position === null ? null : formaterInstant(position, capture.frequence);
+  const temps =
+    position === null ? null : formaterInstant(position, capture.frequence, capture.front);
   return (
     <span
       role="slider"
@@ -516,7 +517,7 @@ export function Analyseur({
       <Erreur texte={erreur} />
       <div className={enCours ? 'analyseur-trace analyseur-trace-ancienne' : 'analyseur-trace'}>
         <div className="analyseur-graduation" aria-hidden="true">
-          {graduations(vue, capture.frequence).map((t, k) => (
+          {graduations(vue, capture.frequence, capture.front).map((t, k) => (
             <span key={k}>{t}</span>
           ))}
         </div>
