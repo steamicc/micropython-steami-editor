@@ -19,12 +19,17 @@ import { programmesCites } from '../blocs/extraire.mjs';
 const DOSSIER = 'static/blocs/makecode';
 const EN_MEME_TEMPS = 4;
 
-/** Le programme et la version du sample d'une page d'exemple de MakeCode. */
+/** Le programme, la version du sample et les extensions d'une page d'exemple de MakeCode. */
 export function lireExemple(markdown) {
   const code = /^```blocks\n([\s\S]*?)^```/m.exec(markdown)?.[1];
   const version = /micropython-steami-sample\/tree\/(v\d+\.\d+\.\d+)\//.exec(markdown)?.[1];
   if (!code || !version) throw new Error('page d’exemple de MakeCode illisible');
-  return { code: `${code.trimEnd()}\n`, version };
+  const extensions = /^```package\n([\s\S]*?)^```/m.exec(markdown)?.[1] ?? '';
+  return {
+    code: `${code.trimEnd()}\n`,
+    version,
+    extensions: extensions.split('\n').filter(Boolean).join(),
+  };
 }
 
 /** Le manifeste, clés triées. */
@@ -47,13 +52,25 @@ const simple = (texte) =>
     .replace(/\s+/g, '');
 const ENTITES = { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' };
 
+const textesDe = (svg) =>
+  simple([...svg.matchAll(/<text\b[^>]*>([^<]*)</g)].map((m) => m[1]).join(' '));
+
+/** Les lignes du programme que l'image montre en JavaScript, dans un bloc gris. */
+export function lignesSansBloc(code, svg) {
+  const montre = textesDe(svg);
+  return code
+    .split('\n')
+    .map((ligne) => ligne.trim())
+    .filter((ligne) => /^[^/].*\w\(.*\)$/.test(ligne) && montre.includes(simple(ligne)));
+}
+
 /**
  * Les textes du programme que son image ne montre pas : vide, sauf si l'image est celle d'un autre
  * programme ou s'il lui manque des blocs. Seuls comptent les textes courts et sans échappement, que
  * MakeCode écrit en entier.
  */
 export function textesAbsents(code, svg) {
-  const montre = simple([...svg.matchAll(/<text\b[^>]*>([^<]*)</g)].map((m) => m[1]).join(' '));
+  const montre = textesDe(svg);
   return [...code.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)]
     .map((m) => m[1])
     .filter((texte) => texte.trim().length > 1 && texte.length <= 20 && !texte.includes('\\'))
@@ -69,7 +86,7 @@ async function telecharger(sample) {
 
 // Dans une page vide, à côté du cadre docs.html?render=1 de MakeCode : l'image du programme, sans la feuille de style qu'il
 // y met (1,5 Mo, presque toute en polices). Ce qu'elle donnait à chaque élément est écrit dessus.
-async function dessiner({ code, id }) {
+async function dessiner({ code, extensions, id }) {
   const PROPRIETES = [
     ...['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray'],
     ...['stroke-linecap', 'stroke-linejoin', 'opacity', 'font-family', 'font-size', 'font-weight'],
@@ -84,7 +101,7 @@ async function dessiner({ code, id }) {
     };
     addEventListener('message', ecouter);
     window.moteur.contentWindow.postMessage(
-      { type: 'renderblocks', id, code, options: { svgOnly: true } },
+      { type: 'renderblocks', id, code, options: { svgOnly: true, package: extensions } },
       '*',
     );
   });
@@ -243,11 +260,13 @@ async function principal() {
           absents.push(sample);
           continue;
         }
-        const image = await page.evaluate(dessiner, { code: exemple.code, id: sample });
+        const image = await page.evaluate(dessiner, { ...exemple, id: sample });
         const absentsDeLImage = textesAbsents(exemple.code, image);
         if (absentsDeLImage.length) {
           throw new Error(`l'image ne montre pas ${absentsDeLImage.join(', ')}`);
         }
+        const sansBloc = lignesSansBloc(exemple.code, image);
+        if (sansBloc.length) throw new Error(`pas de bloc pour ${sansBloc.join(', ')}`);
         const base = path.join(dossier, fichierBlocs(sample));
         fs.writeFileSync(`${base}.svg`, `${image}\n`);
         fs.writeFileSync(`${base}.ts`, exemple.code);
