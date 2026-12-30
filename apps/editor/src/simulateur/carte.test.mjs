@@ -57,6 +57,54 @@ test('a press between suivant() and dormir() is not slept on', () => {
   assert.equal(carte.suivant(), ligne);
 });
 
+// The expander of the D-pad, read as the library does: INTF, INTCAP, then GPIO. pendant() is
+// called after INTF. Whether UP is pressed: seen in the interrupt, or in the level.
+const BIT_UP = 0x80;
+function lireCroix(carte, pendant = () => {}) {
+  const lire = (registre) => {
+    carte.bus.I2CINT.ecrire(0x20, [registre]);
+    return carte.bus.I2CINT.lire(0x20, 1)[0];
+  };
+  const drapeaux = lire(0x07);
+  pendant();
+  carte.suivant();
+  lire(0x08);
+  const niveaux = lire(0x09); // always read: it clears the interrupt
+  return Boolean(drapeaux & BIT_UP) || !(niveaux & BIT_UP);
+}
+
+test('a tap of the D-pad while its expander is read is seen, then its release', () => {
+  const { heure, page, carte } = creer();
+  carte.bus.I2CINT.ecrire(0x20, [0x02, 0xf0]); // the interrupts of the D-pad
+  // The thread was suspended between two transactions: the tap is over when it goes on.
+  const taper = () => {
+    page.appuyer('UP');
+    heure.t += 2;
+    page.relacher('UP');
+  };
+  assert.equal(lireCroix(carte, taper), true);
+  // The wait of the program ends with the release, not later.
+  assert.ok(dureeDeDormir(carte) < 500);
+  heure.t += 5;
+  carte.suivant();
+  lireCroix(carte); // the interrupt of the release
+  assert.equal(lireCroix(carte), false);
+});
+
+test('two taps of the D-pad at once end released', () => {
+  const { heure, page, carte } = creer();
+  for (let i = 0; i < 2; i += 1) {
+    page.appuyer('UP');
+    page.relacher('UP');
+  }
+  for (let i = 0; i < 4; i += 1) {
+    carte.suivant();
+    heure.t += 5;
+  }
+  lireCroix(carte);
+  assert.equal(lireCroix(carte), false);
+});
+
 test('a press after the time of a timer comes after its callback', () => {
   const { heure, page, carte, ligne } = creer();
   carte.armer(16, 20, true);

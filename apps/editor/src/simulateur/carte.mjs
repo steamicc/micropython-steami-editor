@@ -92,6 +92,10 @@ const ECART_RADIO_MS = 5;
 // change of a button (20 ms, steami.Buttons) or keep an answer (50 ms, Jacdac): when a button has
 // changed during a stop, the clock goes on this much later, so that the next line sees it.
 const AVANCE_BOUTON_MS = 60;
+// How long a button of the D-pad stays pressed at least, for the program. The library reads the
+// expander in three transactions, some 0.3 ms on the board: no finger is that fast. Here the thread
+// may be suspended between two of them, and a short tap would come and go unseen.
+const APPUI_CROIX_MS = 5;
 // The actions of the panel, whose setting is the time when they were asked.
 const ACTIONS = new Set(['secousse', 'chute', 'tourner', 'claquement']);
 
@@ -253,6 +257,20 @@ export function creerCarte({
   croix.reset(1);
   for (const nom of tenus) if (nom in CROIX) croix.appuyer(CROIX[nom], true);
 
+  // The changes of the D-pad held back by APPUI_CROIX_MS, in order, up to the time croixLibre.
+  const croixRetenus = [];
+  let croixLibre = -Infinity; // reel()
+  function changerCroix({ bouton, appuye, evenement }) {
+    evenements++;
+    if (appuye) croixLibre = reel() + APPUI_CROIX_MS;
+    evenementCroix = evenement;
+    croix.appuyer(CROIX[bouton], appuye);
+    evenementCroix = undefined;
+  }
+  function suivreCroix() {
+    while (croixRetenus.length > 0 && reel() >= croixLibre) changerCroix(croixRetenus.shift());
+  }
+
   // The wires to GND of the panel, on the pins of the edge connector and on the pads: read
   // when the program looks at the board. Only their changes act.
   const masses = new Map(); // name -> wired or not
@@ -275,15 +293,14 @@ export function creerCarte({
     return c && { ...c, evenement: c.temps - origine };
   }
 
-  function appliquer({ bouton, appuye, evenement }) {
-    evenements++;
+  function appliquer(change) {
+    const { bouton, appuye, evenement } = change;
     if (bouton in BROCHES_BOUTONS) {
+      evenements++;
       brancher(BROCHES_BOUTONS[bouton], appuye ? 0 : 1, evenement);
-    } else {
-      evenementCroix = evenement;
-      croix.appuyer(CROIX[bouton], appuye);
-      evenementCroix = undefined;
-    }
+    } else if (croixRetenus.length > 0 || (!appuye && reel() < croixLibre)) {
+      croixRetenus.push(change);
+    } else changerCroix(change);
   }
 
   // --- Timers --------------------------------------------------------------------
@@ -370,6 +387,7 @@ export function creerCarte({
     if (rappel && reel() - rappel.debut < NIVEAUX_FIGES_MS) return;
     const avant = instant();
     const maintenant = reel();
+    suivreCroix();
     for (let c; (c = changement(avant, maintenant));) appliquer(c);
   }
 
@@ -605,6 +623,7 @@ export function creerCarte({
         suivreBoutons();
         return -1;
       }
+      suivreCroix();
       const maintenant = reel();
       debutSerie ??= maintenant;
       const m = prochaineMinuterie();
@@ -666,7 +685,8 @@ export function creerCarte({
       const m = masque ? null : prochaineMinuterie();
       suivreAir();
       const air = masque || !irqRadio ? null : ble.echeance();
-      const autres = Math.min(m?.echeance ?? Infinity, air ?? Infinity, reel() + reveil);
+      const retenu = croixRetenus.length > 0 ? croixLibre : Infinity;
+      const autres = Math.min(m?.echeance ?? Infinity, air ?? Infinity, retenu, reel() + reveil);
       const duree = Math.min(fin, autres) - reel();
       if (duree > 0) memoire.attendre(duree);
       return true;
