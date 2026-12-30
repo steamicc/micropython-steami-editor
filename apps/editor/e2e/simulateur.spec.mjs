@@ -1062,6 +1062,9 @@ while True:
 
   // Held by the mouse, while a program that has no module starts.
   await remplir(page, "print('rien')");
+  // Once the page has read this text, the row of the module is made again under another title, and
+  // a press made before that is released.
+  await expect(bouton(page, J.ajouter.nom)).toHaveCount(0);
   await appuyer.hover();
   await page.mouse.down();
   await tenu();
