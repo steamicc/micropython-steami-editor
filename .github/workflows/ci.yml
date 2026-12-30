@@ -175,11 +175,14 @@ jobs:
           npm run archive:demo -w apps/editor
           echo "DEMO_ARCHIVE=$GITHUB_WORKSPACE/apps/editor/dist-demo/steami-demo.zip" >>"$GITHUB_ENV"
 
+      # Playwright stops by itself after 15 minutes (playwright.config.mjs) and says which tests were
+      # running; timeout is for the case where it is blocked too. The limit of the job would stop the
+      # machine, once without any log.
       - name: End-to-end tests
         env:
           TELECHARGEMENTS: ${{ github.workspace }}/.telechargements
           PART: ${{ matrix.part }}
-        run: npm run test:e2e -w apps/editor -- --shard="$PART/4"
+        run: timeout -k 30 18m npm run test:e2e -w apps/editor -- --shard="$PART/4"
 
       # What the page showed when a test failed: some fail here only.
       - name: Keep the report of the failed tests
