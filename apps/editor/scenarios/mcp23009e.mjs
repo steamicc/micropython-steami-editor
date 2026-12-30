@@ -91,6 +91,10 @@ export default {
     { appuyer: 'LEFT' },
     { texte: 'Lettre : E' },
     // an unknown symbol gives ?
+    ...['.', '..', '...', '....', '.....'].flatMap((points) => [
+      { appuyer: 'RIGHT' },
+      { texte: `Point -> ${points}` },
+    ]),
     { appuyer: 'LEFT' },
     { texte: 'Lettre : ?' },
   ],

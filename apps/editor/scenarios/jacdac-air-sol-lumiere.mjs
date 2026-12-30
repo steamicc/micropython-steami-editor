@@ -1,7 +1,8 @@
-// Scenarios of the examples that measure the air, the soil or the light with a Jacdac module, alone
-// or with a servo or a relay that acts on it. Env Sensor, Moisture Sensor, Solar Sensor, Relay and
-// Servo are extensions of the site: { ajouter } names the one that the program has brought. The
-// modules of kit A are set as in jacdac.mjs, and the experiments (exao/) are started as in exao.mjs.
+// Scenarios of the examples that measure the air, the soil or the light with a Jacdac module,
+// alone or with a servo or a relay that acts on it. Env Sensor, Moisture Sensor, Solar Sensor,
+// pH Sensor, Relay and Servo are extensions of the site: { ajouter } names the one that the
+// program has brought. The modules of kit A are set as in jacdac.mjs, and the experiments
+// (exao/) are started as in exao.mjs.
 //
 // The beeps are not checked, nor what the screen says: only that it changes with the module.
 const PRET_MS = 1500; // see exao.mjs
@@ -24,6 +25,14 @@ export default {
     { texte: 'Humidité du sol : 0 %' },
     { regler: { humidite: 100 }, appareil: 'sonde' },
     { texte: 'Humidité du sol : 100 %' },
+  ],
+  'communication/jacdac-ph': [
+    { ajouter: 'ph-sensor', appareil: 'sonde' },
+    { texte: 'pH : 7.0' },
+    { regler: { ph: 4.2 }, appareil: 'sonde' },
+    { texte: 'pH : 4.2' },
+    { regler: { ph: 9.5 }, appareil: 'sonde' },
+    { texte: 'pH : 9.5' },
   ],
   'communication/jacdac-soleil': [
     { ajouter: 'solar-sensor', appareil: 'solaire' },
