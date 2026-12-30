@@ -4,6 +4,7 @@
 //   d'EssayerMicroPython (« Essayer sur la carte », liens vers Vittascience et STeaMi Python) ;
 // - MakeCode, si le programme y existe : image et code JavaScript de static/blocs/makecode/, dans le
 //   cadre de MakeCode.jsx.
+// altMakecode="…" (facultatif) : le texte de l'image de MakeCode, quand son programme a une autre forme.
 // Le choix vaut pour toutes les pages (makecode.mjs). confirmation="…" (facultatif) : ce que le
 // programme modifie durablement, demandé avant de le lancer. Données : manifestes et codes publiés
 // par greffon/blocs.cjs ; un sample absent du manifeste fait échouer le build.
@@ -20,6 +21,7 @@ import {
   fichierBlocs,
   ongletInitial,
   proprietesEssai,
+  texteImage,
 } from './logique.mjs';
 import { EDITEURS } from './makecode.mjs';
 import { choix, useEditeur } from './editeur.mjs';
@@ -48,7 +50,7 @@ function useCodeMakeCode(adresse, voulu) {
   return code;
 }
 
-export default function Blocs({ sample, alt, confirmation }) {
+export default function Blocs({ sample, alt, altMakecode, confirmation }) {
   const donnees = usePluginData('wiki-blocs');
   const { code } = entreeDuManifeste(donnees, sample);
   if (!alt) {
@@ -141,7 +143,7 @@ export default function Blocs({ sample, alt, confirmation }) {
           key={image}
           className={styles.image}
           src={image}
-          alt={alt}
+          alt={texteImage({ alt, altMakecode }, makecode)}
           width={makecode ? taille.largeur : undefined}
           height={makecode ? taille.hauteur : undefined}
         />

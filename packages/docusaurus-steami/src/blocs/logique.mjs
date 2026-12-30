@@ -21,6 +21,12 @@ export function entreeDuManifeste(donnees, sample) {
   return { ...entree, code: donnees.codes[sample] };
 }
 
+// Texte de l'image affichée. Le programme MakeCode peut avoir une autre forme (événements au lieu
+// d'une boucle) : altMakecode (facultatif) le décrit, sinon alt vaut pour les deux images.
+export function texteImage({ alt, altMakecode }, makecode) {
+  return (makecode && altMakecode) || alt;
+}
+
 // Nom des produits d'un sample dans static/blocs/ (même règle que
 // fichierBlocs de plugins/blocs du site) : `carte/version` → `carte__version`.
 export function fichierBlocs(sample) {
