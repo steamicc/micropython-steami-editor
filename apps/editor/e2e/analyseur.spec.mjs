@@ -21,7 +21,8 @@ const graduation = (page) => page.locator('.analyseur-graduation');
 
 // What the capture script prints: n samples of 1 kHz PWM at 25 % on the first
 // pin (period 100 samples at 100 kHz), one nibble per sample, low one first.
-function capturePwm(n = 10000) {
+// avant: how many of them come before the edge.
+function capturePwm(n = 10000, avant = 0) {
   const niveau = (i) => (i % 100 < 25 ? 1 : 0);
   const octets = Buffer.alloc((n + 1) >> 1);
   for (let i = 0; i < n; i += 2) octets[i >> 1] = niveau(i) | (niveau(i + 1) << 4);
@@ -29,7 +30,7 @@ function capturePwm(n = 10000) {
   for (let i = 0; i < octets.length; i += 3072) {
     lignes.push(octets.subarray(i, i + 3072).toString('base64'));
   }
-  return `LA:DEBUT ${n} 0\n${lignes.join('\n')}\nLA:FIN\n`;
+  return `LA:DEBUT ${n} 0 0 ${avant}\n${lignes.join('\n')}\nLA:FIN\n`;
 }
 
 // Without a board yet, the analyser is the one of the simulator (analyseurSimule.spec.mjs).
@@ -296,6 +297,24 @@ test('Maj+arrows without any edge: the cursor stays where it is, or not placed',
       ),
   );
   expect(prise).toBe(true);
+});
+
+test('a triggered capture shows what comes before the edge, at negative times', async ({
+  page,
+}) => {
+  // P1 rises at the sample 1000.
+  await ouvrir(page, { captures: [capturePwm(10000, 1000)] });
+  await page.getByLabel(TEXTES.analyseurDeclenchement).selectOption({
+    label: TEXTES.analyseurFront('P1', 1),
+  });
+  await capturer(page);
+  await expect(graduation(page)).toContainText('\u221210 ms');
+  await expect(graduation(page)).toContainText('90 ms');
+  const repere = page.getByRole('slider', { name: TEXTES.analyseurRepere('A') });
+  await repere.focus();
+  await page.keyboard.press('Home');
+  await expect(repere).toHaveText('A \u221210,000 ms');
+  await expect(page.getByText(TEXTES.analyseurDepart('P1', 1))).toBeVisible();
 });
 
 test('a triggered capture tells the edge at 0 ms, another one does not', async ({ page }) => {

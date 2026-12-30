@@ -165,11 +165,12 @@ export function mesurer({ frequence, echantillons }, { a, b, voie }) {
   };
 }
 
-// A CSV a French spreadsheet opens directly (same format as the curves).
-export function csvDeCapture({ broches, frequence, echantillons }) {
+// A CSV a French spreadsheet opens directly (same format as the curves). The times before the edge
+// of a triggered capture are negative.
+export function csvDeCapture({ broches, frequence, echantillons, front = 0 }) {
   let texte = `${BOM}${['temps (ms)', ...broches].join(';')}\r\n`;
   for (let i = 0; i < echantillons.length; i++) {
-    const temps = ((i / frequence) * 1000).toFixed(3).replace('.', ',');
+    const temps = (((i - front) / frequence) * 1000).toFixed(3).replace('.', ',');
     const valeurs = broches.map((_, k) => (echantillons[i] >> k) & 1);
     texte += `${[temps, ...valeurs].join(';')}\r\n`;
   }

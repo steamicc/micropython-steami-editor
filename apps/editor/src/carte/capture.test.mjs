@@ -10,7 +10,7 @@ import { TEXTES } from '../textes/fr.mjs';
 
 const reglages = { broches: ['P1', 'P3'], frequence: 1000, echantillons: 2000 };
 // The capture asked for 2000 samples; the board is faked and sends 4.
-const VALIDE = 'LA:DEBUT 4 0\r\nIQAB\r\nLA:FIN\r\n'.replace('IQAB', btoa('\x21\x03'));
+const VALIDE = 'LA:DEBUT 4 0 0 0\r\nIQAB\r\nLA:FIN\r\n'.replace('IQAB', btoa('\x21\x03'));
 
 test('a valid output gives the capture, and the console is left alone', async () => {
   const { dependances, journal, session } = preparerCarte({ captures: [{ sortie: VALIDE }] });
@@ -63,7 +63,7 @@ test('a MemoryError says the memory is too small', async () => {
 });
 
 test('a DMA error or any other broken output says it did not work out', async () => {
-  for (const sortie of ['LA:ERREUR_DMA 3\r\n', 'LA:DEBUT 4 0\r\nAA==\r\n', '']) {
+  for (const sortie of ['LA:ERREUR_DMA 3\r\n', 'LA:DEBUT 4 0 0 0\r\nAA==\r\n', '']) {
     const { dependances } = preparerCarte({ captures: [{ sortie }] });
     const { valeur, erreur } = await capturer(reglages, dependances);
     assert.equal(valeur, null);

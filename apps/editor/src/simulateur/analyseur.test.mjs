@@ -61,7 +61,12 @@ test('at rest the buttons are at 1; a press is a 0, at the time when it happened
   assert.equal(enCours, false);
   assert.equal(erreur, null);
   const { echantillons, ...reste } = capture;
-  assert.deepEqual(reste, { broches: ['P5', 'P11'], frequence: 1000, declenchement: null });
+  assert.deepEqual(reste, {
+    broches: ['P5', 'P11'],
+    frequence: 1000,
+    front: 0,
+    declenchement: null,
+  });
   assert.equal(echantillons.length, 2000);
   const a = (i) => echantillons[i];
   assert.deepEqual([a(0), a(499), a(500), a(799), a(800), a(999)], [3, 3, 2, 2, 0, 0]);
@@ -80,7 +85,7 @@ test('the bits follow the order of the pins; a button already held starts at 0',
   assert.deepEqual([echantillons[0], echantillons[99], echantillons[100]], [0, 0, 1]);
 });
 
-test('a trigger: the capture starts when the pin reaches the level, at 0 ms', () => {
+test('a trigger: the pin reaches the level at 0 ms, after a tenth of the samples', () => {
   const b = banc();
   const declenchement = { broche: 'P5', niveau: 0 };
   b.analyseur.capturer({ ...REGLAGES, declenchement });
@@ -94,7 +99,23 @@ test('a trigger: the capture starts when the pin reaches the level, at 0 ms', ()
   const { capture } = b.analyseur.etat;
   assert.deepEqual(capture.declenchement, declenchement);
   const e = capture.echantillons;
-  assert.deepEqual([e[0], e[149], e[150], e[1999]], [0, 0, 1, 1]);
+  assert.equal(capture.front, 200);
+  assert.deepEqual([e[0], e[199], e[200], e[349], e[350], e[1999]], [1, 1, 0, 0, 1, 1]);
+});
+
+test('an edge that comes early keeps what there was before it, other pins included', () => {
+  const b = banc();
+  b.analyseur.capturer({ ...REGLAGES, declenchement: { broche: 'P5', niveau: 0 } });
+  b.avancer(20);
+  b.analyseur.changer('B', true);
+  b.avancer(30);
+  b.analyseur.changer('A', true);
+  b.avancer(1949);
+  assert.equal(b.analyseur.etat.enCours, true);
+  b.avancer(1);
+  const { front, echantillons: e } = b.analyseur.etat.capture;
+  assert.equal(front, 50);
+  assert.deepEqual([e[0], e[19], e[20], e[49], e[50], e[1999]], [3, 3, 1, 1, 0, 0]);
 });
 
 test('a button already held is not an edge: it has to be released first', () => {
@@ -107,7 +128,8 @@ test('a button already held is not an edge: it has to be released first', () => 
   assert.equal(b.analyseur.etat.enCours, true);
   b.analyseur.changer('A', true);
   b.avancer(2000);
-  assert.equal(b.analyseur.etat.capture.echantillons[0] & 1, 0);
+  const { front, echantillons } = b.analyseur.etat.capture;
+  assert.deepEqual([echantillons[front - 1] & 1, echantillons[front] & 1], [1, 0]);
 });
 
 test('no edge in 10 s: an error, and the last good capture stays', () => {

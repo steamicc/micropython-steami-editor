@@ -5,9 +5,9 @@
 
 const FACTEURS = { s: 1, ms: 1e3, µs: 1e6 };
 
-// A decimal comma, and a narrow space between the thousands.
+// A decimal comma, a narrow space between the thousands, and a real minus sign.
 const virgule = (texte) => {
-  const [entiere, decimales] = texte.split('.');
+  const [entiere, decimales] = texte.replace('-', '\u2212').split('.');
   const groupee = entiere.replace(/\B(?=(\d{3})+$)/g, '\u202f');
   return decimales === undefined ? groupee : `${groupee},${decimales}`;
 };
@@ -47,9 +47,10 @@ export function formaterFrequence(hz, { zeros = false } = {}) {
 }
 
 // The time of sample i, in ms with 3 decimals as in the CSV (csvDeCapture):
-// exact up to 1 MHz.
-export function formaterInstant(i, frequence) {
-  return `${virgule(((i / frequence) * 1000).toFixed(3))} ms`;
+// exact up to 1 MHz. front: the sample at 0 ms, the edge of a triggered capture; those before it
+// have a negative time.
+export function formaterInstant(i, frequence, front = 0) {
+  return `${virgule((((i - front) / frequence) * 1000).toFixed(3))} ms`;
 }
 
 // Decimals that write a multiple of `pas` (in the unit) exactly: 0 for 1, 2
@@ -58,14 +59,14 @@ const decimalesDe = (pas) => Math.max(0, Math.ceil(-Math.log10(pas) - 1e-9));
 
 // Six times evenly spread over the window [de, a] of samples, in ms, in s for a
 // window of 1 s or more, or in µs for one shorter than 1 ms. Each one is rounded to the sample period,
-// then all are written with the fewest decimals that keep them exact.
-export function graduations({ de, a }, frequence) {
+// then all are written with the fewest decimals that keep them exact. front: as formaterInstant().
+export function graduations({ de, a }, frequence, front = 0) {
   const unite = uniteDe((a - de) / frequence);
   const periode = FACTEURS[unite] / frequence;
   const resolution = decimalesDe(periode);
   const valeurs = Array.from(
     { length: 6 },
-    (_, k) => Math.round(de + (k * (a - de)) / 5) * periode,
+    (_, k) => Math.round(de - front + (k * (a - de)) / 5) * periode,
   );
   let decimales = 0;
   while (
