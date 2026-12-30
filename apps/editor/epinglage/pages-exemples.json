@@ -1150,6 +1150,16 @@
     "site": "wiki STeaMi",
     "confirmation": "Nomme le fichier du disque USB MESURES.CSV et y ajoute une ligne toutes les 10 secondes après un appui sur A ; avec le bouton B tenu au démarrage, efface d'abord son contenu"
   },
+  "inovmicro/i16-station-collectrice": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/plusieurs",
+    "page": "À plusieurs cartes",
+    "site": "wiki STeaMi"
+  },
+  "inovmicro/i16-station-emettrice": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/plusieurs",
+    "page": "À plusieurs cartes",
+    "site": "wiki STeaMi"
+  },
   "inovmicro/premier-programme": {
     "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/t01-editeur-web-steami",
     "page": "Prendre en main la STeaMi sur l'éditeur STeaMi Python",
@@ -1684,6 +1694,11 @@
   "projets/tour-de-magie": {
     "url": "https://wiki.steami.cc/docs/software/micropython/projets/objets/tour-de-magie#le-programme",
     "page": "Un tour de magie",
+    "site": "wiki STeaMi"
+  },
+  "projets/visage-confort": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/objets",
+    "page": "Objets et animations",
     "site": "wiki STeaMi"
   },
   "projets/vitesse": {
