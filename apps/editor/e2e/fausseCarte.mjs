@@ -9,7 +9,8 @@
 // that /flash can hold), autonome (main.py starts when the board is connected),
 // dureeDemarrage (ms, during which a board that starts hears nothing).
 // captures: [text] what the capture script (LA:DEBUT in its code) prints, one text
-// per capture (the last one is repeated); dureeCapture (ms) how long it takes.
+// per capture (the last one is repeated); dureeCapture (ms) how long it takes. renvois: [text]
+// what each script that asks for lines again prints.
 // /flash is the one of flash-simulee.mjs, as in the other suites.
 // observation: [messages] of the observer of a line (src/observation/), printed as the board
 // does: 'memoire' or else 'pret' at its installation, 'fin' or 'absent' at the end command,
@@ -35,6 +36,7 @@
 // and shared/runtime/pyexec.c: only the characters from 32 to 126 are kept.
 // window.__carte: { journal: { codes, flashs, connexions, lectures, ecritures, empreintes,
 // demarrages, melanges, commandes, resets, captures, capturesFinies,
+// renvois (the scripts that ask for lines again), liberations (of the samples),
 // observateurs (the scripts that install the observer of a line) }, fichiers() (what /flash holds), dossier()
 // (the current directory), debrancher(),
 // rebrancher(), echouer() (the program that runs ends on a Python error),
@@ -77,6 +79,7 @@ export function installerFausseCarte(page, options = {}) {
     muette: false,
     fichiers: {},
     captures: [],
+    renvois: [],
     dureeCapture: 0,
     observation: [],
     ...options,
@@ -118,6 +121,8 @@ function simuler(options, creerFlash) {
     zones: [],
     captures: 0,
     capturesFinies: 0,
+    renvois: [],
+    liberations: 0,
     observateurs: [],
   };
   const encodeur = new TextEncoder();
@@ -531,6 +536,14 @@ function simuler(options, creerFlash) {
       }
       journal.capturesFinies += 1;
       return finir(texte);
+    }
+    if (code.startsWith('_la([')) {
+      journal.renvois.push(code.trim());
+      return finir((etat.renvois.shift() ?? '').replace(/\r?\n/g, '\r\n'));
+    }
+    if (code.includes('del _la\n')) {
+      journal.liberations += 1;
+      return finir('');
     }
     if (code.includes('_ecrire_ram()')) {
       const [, nom, ouverture] = /open\('\/ram\/([^']+)', '(\w+)'\)/.exec(code);

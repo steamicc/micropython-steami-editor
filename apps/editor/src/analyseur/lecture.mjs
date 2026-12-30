@@ -1,8 +1,7 @@
-// Reads the output of the capture script (see script.mjs): `LA:DEBUT <n>
-// <flags> <first> <before>`, base64 lines of packed samples (one nibble per
-// sample, first sample in the low nibble), `LA:FIN`; or `LA:AUCUN_FRONT`; or
-// `LA:ERREUR_DMA <flags>`. The text comes from the REPL and may hold a banner,
-// prompts, CRLF line ends or a traceback.
+// Reads the output of the capture script (its format: scriptCapture, in script.mjs). The text comes
+// from the REPL and may hold a banner, prompts, CRLF line ends, a traceback, or the marker of the
+// bytes that the DAPLink lost.
+import { OCTETS_PAR_LIGNE } from './script.mjs';
 
 export class ErreurCapture extends Error {
   constructor(code, message) {
@@ -30,50 +29,91 @@ function placerFront(echantillons, { broche, niveau }, broches, avant) {
   return i > 0 ? i : avant;
 }
 
-// Gives { broches, frequence, echantillons, front }: front, the sample at 0 ms, that of the edge
-// of the trigger, or the first one without a trigger.
-export function lireCapture(texte, { broches, frequence, declenchement = null }) {
-  const lignes = texte.split(/\r?\n/).map((l) => l.trim());
-  const debut = lignes.findIndex((l) => l.startsWith('LA:DEBUT'));
-  const avant = debut === -1 ? lignes : lignes.slice(0, debut);
-  if (avant.some((l) => l.startsWith('LA:AUCUN_FRONT'))) {
-    throw new ErreurCapture('aucun-front', 'no edge on the trigger pin');
+const TABLE_CRC = Uint32Array.from({ length: 256 }, (_, i) => {
+  let c = i;
+  for (let k = 0; k < 8; k += 1) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1;
+  return c;
+});
+
+// The CRC-32 of an ASCII text, as binascii.crc32() gives it.
+function crc32(texte) {
+  let c = 0xffffffff;
+  for (let i = 0; i < texte.length; i += 1) {
+    c = TABLE_CRC[(c ^ texte.charCodeAt(i)) & 0xff] ^ (c >>> 8);
   }
-  const dma = avant.find((l) => l.startsWith('LA:ERREUR_DMA'));
-  if (dma) throw new ErreurCapture('dma', dma);
-  if (debut === -1) throw new ErreurCapture('incomplet', 'no capture header');
+  return (c ^ 0xffffffff) >>> 0;
+}
 
-  const entete = /^LA:DEBUT (\d+) \d+ (\d+) (\d+)$/.exec(lignes[debut]);
-  if (!entete) throw new ErreurCapture('incomplet', 'bad capture header');
-  const [n, premier, avantFront] = entete.slice(1).map(Number);
-  if (premier >= n || avantFront >= n) throw new ErreurCapture('incomplet', 'bad capture header');
-  const fin = lignes.indexOf('LA:FIN', debut + 1);
-  if (fin === -1) throw new ErreurCapture('incomplet', 'capture not finished');
+// A line as the board prints it: the text, then its CRC.
+export const signer = (texte) => `${texte} ${crc32(texte)}`;
 
-  const attendus = (n + 1) >> 1;
-  const octets = [];
-  try {
-    for (const ligne of lignes.slice(debut + 1, fin)) {
-      if (ligne) octets.push(decoder(ligne));
+// Reads the lines of a capture of `echantillons` samples, that may come in several times when some
+// were lost on the way: a DAPLink whose bytes are not read in time drops them.
+// ajouter(texte): what the board sent. aRedemander(): the numbers of the lines to ask for again
+// (none when only the header is missing), or null when nothing is missing or nothing can come.
+// capture(): { broches, frequence, echantillons, front }, or an ErreurCapture. front: the sample
+// at 0 ms, that of the edge of the trigger, or the first one without a trigger.
+export function creerLecture({ broches, frequence, echantillons: demandes, declenchement = null }) {
+  const lignes = new Map();
+  let entete = null;
+  let refus = null;
+
+  const octetsAttendus = () => ((entete?.n ?? demandes) + 1) >> 1;
+  function manquantes() {
+    const nombre = Math.ceil(octetsAttendus() / OCTETS_PAR_LIGNE);
+    return Array.from({ length: nombre }, (_, k) => k).filter((k) => !lignes.has(k));
+  }
+
+  function lireLigne(ligne) {
+    if (ligne.startsWith('LA:AUCUN_FRONT')) {
+      refus ??= new ErreurCapture('aucun-front', 'no edge on the trigger pin');
+      return;
     }
-  } catch {
-    throw new ErreurCapture('incomplet', 'invalid base64 data');
+    if (ligne.startsWith('LA:ERREUR_DMA')) {
+      refus ??= new ErreurCapture('dma', ligne);
+      return;
+    }
+    const texte = ligne.slice(0, Math.max(0, ligne.lastIndexOf(' ')));
+    if (!texte || signer(texte) !== ligne) return;
+    const debut = /^LA:DEBUT (\d+) \d+ (\d+) (\d+)$/.exec(texte);
+    if (debut) {
+      const [n, premier, avant] = debut.slice(1).map(Number);
+      if (premier < n && avant < n) entete = { n, premier, avant };
+      return;
+    }
+    const donnees = /^(\d+) ([A-Za-z0-9+/]+=*)$/.exec(texte);
+    if (donnees) lignes.set(Number(donnees[1]), decoder(donnees[2]));
   }
-  const total = octets.reduce((somme, o) => somme + o.length, 0);
-  if (total !== attendus) throw new ErreurCapture('incomplet', 'missing or surplus samples');
 
-  // A ring: its first sample is `premier`.
-  const echantillons = new Uint8Array(n);
-  let k = n - premier;
-  const ajouter = (quartet) => {
-    if (k < 2 * n - premier) echantillons[k++ % n] = quartet;
+  return {
+    ajouter(texte) {
+      for (const ligne of texte.split(/\r?\n/)) lireLigne(ligne.trim());
+    },
+    aRedemander() {
+      if (refus) return null;
+      const liste = manquantes();
+      return entete && !liste.length ? null : liste;
+    },
+    capture() {
+      if (refus) throw refus;
+      if (!entete) throw new ErreurCapture('incomplet', 'no capture header');
+      if (manquantes().length) throw new ErreurCapture('incomplet', 'missing samples');
+      const { n, premier, avant } = entete;
+      const octets = new Uint8Array(octetsAttendus());
+      for (let debut = 0; debut < octets.length; debut += OCTETS_PAR_LIGNE) {
+        const bloc = lignes.get(debut / OCTETS_PAR_LIGNE);
+        if (bloc.length !== Math.min(OCTETS_PAR_LIGNE, octets.length - debut)) {
+          throw new ErreurCapture('incomplet', 'missing or surplus samples');
+        }
+        octets.set(bloc, debut);
+      }
+      // A ring: its first sample is `premier`.
+      const echantillons = Uint8Array.from({ length: n }, (_, i) => {
+        const j = (i + premier) % n;
+        return (octets[j >> 1] >> (j & 1 ? 4 : 0)) & 0x0f;
+      });
+      const front = declenchement ? placerFront(echantillons, declenchement, broches, avant) : 0;
+      return { broches, frequence, echantillons, front };
+    },
   };
-  for (const bloc of octets) {
-    for (const octet of bloc) {
-      ajouter(octet & 0x0f);
-      ajouter(octet >> 4);
-    }
-  }
-  const front = declenchement ? placerFront(echantillons, declenchement, broches, avantFront) : 0;
-  return { broches, frequence, echantillons, front };
 }
