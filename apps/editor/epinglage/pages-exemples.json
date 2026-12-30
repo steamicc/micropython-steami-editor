@@ -1617,8 +1617,8 @@
     "site": "wiki STeaMi"
   },
   "projets/instrument-air": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/musique",
-    "page": "Musique et sons",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/musique/instrument-air#le-programme",
+    "page": "Un instrument à air",
     "site": "wiki STeaMi"
   },
   "projets/isolant-phonique": {
@@ -1642,8 +1642,8 @@
     "site": "wiki STeaMi"
   },
   "projets/morse-micro": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/musique",
-    "page": "Musique et sons",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/musique/morse-micro#le-programme",
+    "page": "Écouter du Morse",
     "site": "wiki STeaMi"
   },
   "projets/mot-sur-le-front": {
@@ -1682,8 +1682,8 @@
     "site": "wiki STeaMi"
   },
   "projets/reflexes": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux",
-    "page": "Jeux et défis",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/reflexes#le-programme",
+    "page": "Le jeu de réflexes",
     "site": "wiki STeaMi"
   },
   "projets/respiration": {
