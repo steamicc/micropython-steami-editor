@@ -22,6 +22,26 @@ const prets = (...cartes) => [
 // radio, at the top, also change when it refuses a password.
 const ETAT = [100, 140];
 
+// The safe and the board that opens it, seen from the safe: its servo module is on its board only.
+const verrou = (coffre, emettrice, ouvre) => ({
+  [coffre]: {
+    cartes: { emettrice },
+    etapes: [
+      { texte: PRET },
+      { texte: PRET, carte: 'emettrice' },
+      { ajouter: 'servo', appareil: 'verrou' },
+      { attendre: 2000 },
+      { montre: { bras1: 0 }, appareil: 'verrou' },
+      { appuyer: 'B', carte: 'emettrice' },
+      { attendre: 3000 },
+      { montre: { bras1: 0 }, appareil: 'verrou' },
+      { appuyer: 'A', carte: 'emettrice' },
+      { attendre: 1000 },
+      { montre: { bras1: ouvre ? 90 : 0 }, appareil: 'verrou' },
+    ],
+  },
+});
+
 export default {
   // The same program on every board: A sends « Bonjour ! », that the others scroll.
   ...groupe(
@@ -90,7 +110,8 @@ export default {
     { ecran: 'fige', lignes: ETAT, carte: 'coffre' },
     { appuyer: 'A', carte: 'emettrice' },
     { ecran: 'change', lignes: ETAT, carte: 'coffre' },
-  ])('coffre', 'emettrice'),
+  ])('emettrice'),
+  ...verrou('kit-cyber/ch07-coffre-fort', 'kit-cyber/ch07-emettrice', true),
   // The dictionary attack: password is the eighth word.
   ...groupe({ coffre: 'kit-cyber/ch07-coffre-fort', attaquante: 'kit-cyber/ch08-attaquante' }, [
     ...prets('coffre', 'attaquante'),
@@ -107,7 +128,8 @@ export default {
     { ecran: 'fige', lignes: ETAT, carte: 'coffre' },
     { appuyer: 'A', carte: 'emettrice' },
     { ecran: 'change', lignes: ETAT, carte: 'coffre' },
-  ])('coffre', 'emettrice'),
+  ])('emettrice'),
+  ...verrou('kit-cyber/ch09-coffre-fort', 'kit-cyber/ch09-emettrice', true),
   // The starting programs: the password in clear, and a fingerprint left empty: closed.
   ...groupe(
     {
@@ -123,7 +145,8 @@ export default {
       { attendre: 1000 },
       { ecran: 'fige', lignes: ETAT, carte: 'coffre' },
     ],
-  )('coffre', 'emettrice'),
+  )('emettrice'),
+  ...verrou('kit-cyber/ch09-coffre-fort-depart', 'kit-cyber/ch09-emettrice-depart', false),
 
   // The remote calculator; the client sends its calculation at the start, then with A.
   ...groupe(

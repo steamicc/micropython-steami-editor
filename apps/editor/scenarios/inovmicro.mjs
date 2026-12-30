@@ -121,10 +121,13 @@ export default {
     { regler: { temperature: 40 } },
     { ecran: 'change' },
   ],
-  // From one stop to the other: a pulse of 0.6 ms, then of 2.5 ms.
+  // From one end to the other, on output 1 of the servo module.
   'inovmicro/i13-servomoteur': [
-    { texte: '0\n' }, // an angle at each end, one second apart
+    { ajouter: 'servo', appareil: 'servo' },
     { texte: '0\n' },
+    { montre: { bras1: 0 }, appareil: 'servo' },
+    { texte: '180\n' },
+    { montre: { bras1: 180 }, appareil: 'servo' },
   ],
   'inovmicro/i14-minuteur': [
     { ecran: 'change' }, // the menu

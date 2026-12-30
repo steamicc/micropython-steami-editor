@@ -80,8 +80,13 @@ export default {
   ),
   // The software servo of pyb.Timer on P0: from 1 ms to 2 ms, then back.
   'activites/pwm-servo-sweep': [
-    { texte: 'Angle :' },
-    { texte: 'Retour au centre', delai: 25000 },
+    { ajouter: 'servo', appareil: 'servo' },
+    { texte: 'Angle :   0°' },
+    { montre: { bras1: 0 }, appareil: 'servo' },
+    { texte: 'Angle : 180°', delai: 10000 },
+    { montre: { bras1: 180 }, appareil: 'servo' },
+    { texte: 'Retour au centre', delai: 15000 },
+    { montre: { bras1: 90 }, appareil: 'servo' },
     { fin: true },
   ],
   'activites/dino-steam': [
