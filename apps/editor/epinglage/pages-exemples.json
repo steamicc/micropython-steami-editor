@@ -1616,6 +1616,11 @@
     "page": "Solide, liquide, gaz",
     "site": "wiki STeaMi"
   },
+  "projets/instrument-air": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/musique",
+    "page": "Musique et sons",
+    "site": "wiki STeaMi"
+  },
   "projets/isolant-phonique": {
     "url": "https://wiki.steami.cc/docs/software/micropython/projets/instruments/isolant-phonique#le-programme",
     "page": "Quel matériau arrête le mieux le bruit ?",
@@ -1634,6 +1639,11 @@
   "projets/metronome": {
     "url": "https://wiki.steami.cc/docs/software/micropython/projets/musique/metronome#le-programme",
     "page": "Un métronome",
+    "site": "wiki STeaMi"
+  },
+  "projets/morse-micro": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/musique",
+    "page": "Musique et sons",
     "site": "wiki STeaMi"
   },
   "projets/mot-sur-le-front": {
@@ -1669,6 +1679,11 @@
   "projets/quiz-tables": {
     "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/quiz-tables#le-programme",
     "page": "Un quiz des tables de multiplication",
+    "site": "wiki STeaMi"
+  },
+  "projets/reflexes": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux",
+    "page": "Jeux et défis",
     "site": "wiki STeaMi"
   },
   "projets/respiration": {
