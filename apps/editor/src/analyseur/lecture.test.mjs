@@ -1,13 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ErreurCapture, lireCapture } from './lecture.mjs';
+import { fausseSortie } from './fausseSortie.mjs';
+import { ErreurCapture, creerLecture, signer } from './lecture.mjs';
 
-const options = { broches: ['P1', 'P3'], frequence: 100000 };
-const b64 = (octets) => Buffer.from(octets).toString('base64');
+const options = { broches: ['P1', 'P3'], frequence: 100000, echantillons: 6 };
+const SIX = [0x01, 0x11, 0x20];
 
-function codeDe(texte) {
+function lire(texte, reglages = options) {
+  const lecture = creerLecture(reglages);
+  lecture.ajouter(texte);
+  return lecture.capture();
+}
+
+function codeDe(texte, reglages) {
   try {
-    lireCapture(texte, options);
+    lire(texte, reglages);
   } catch (e) {
     assert.ok(e instanceof ErreurCapture);
     return e.code;
@@ -15,85 +22,106 @@ function codeDe(texte) {
   return null;
 }
 
+test('signer gives the CRC-32 of zlib and of binascii', () => {
+  assert.equal(signer('abc'), 'abc 891568578');
+});
+
 test('decodes 6 samples, low nibble first', () => {
-  const texte = `LA:DEBUT 6 0 0 0\n${b64([0x01, 0x11, 0x20])}\nLA:FIN\n`;
-  const r = lireCapture(texte, options);
+  const r = lire(fausseSortie({ octets: SIX }));
   assert.deepEqual([...r.echantillons], [1, 0, 1, 1, 0, 2]);
   assert.ok(r.echantillons instanceof Uint8Array);
   assert.deepEqual(r.broches, options.broches);
   assert.equal(r.frequence, 100000);
 });
 
-test('joins several base64 lines', () => {
-  const texte = `LA:DEBUT 6 0 0 0\n${b64([0x01, 0x11])}\n${b64([0x20])}\nLA:FIN\n`;
-  assert.deepEqual([...lireCapture(texte, options).echantillons], [1, 0, 1, 1, 0, 2]);
-});
-
-test('ignores lines before LA:DEBUT and accepts CRLF', () => {
-  const texte = `MicroPython v1.2\r\n>>> \r\n> \r\nLA:DEBUT 6 0 0 0\r\n${b64([0x01, 0x11, 0x20])}\r\nLA:FIN\r\n>>> `;
-  assert.deepEqual([...lireCapture(texte, options).echantillons], [1, 0, 1, 1, 0, 2]);
+test('ignores the other lines and accepts LF', () => {
+  const sortie = fausseSortie({ octets: SIX }).replaceAll('\r', '');
+  const texte = `MicroPython v1.2\r\n>>> \r\n> \r\n${sortie}>>> `;
+  assert.deepEqual([...lire(texte).echantillons], [1, 0, 1, 1, 0, 2]);
 });
 
 test('an odd count ignores the high nibble of the last byte', () => {
-  const texte = `LA:DEBUT 3 0 0 0\n${b64([0x01, 0xf1])}\nLA:FIN\n`;
-  assert.deepEqual([...lireCapture(texte, options).echantillons], [1, 0, 1]);
+  const texte = fausseSortie({ octets: [0x01, 0xf1], n: 3 });
+  assert.deepEqual([...lire(texte).echantillons], [1, 0, 1]);
 });
 
-test('no edge', () => {
-  assert.equal(codeDe('>>> \nLA:AUCUN_FRONT\n'), 'aucun-front');
+test('no edge, a DMA error: nothing to ask for again', () => {
+  for (const [texte, code] of [
+    ['>>> \nLA:AUCUN_FRONT\n', 'aucun-front'],
+    ['LA:ERREUR_DMA 15\n', 'dma'],
+  ]) {
+    assert.equal(codeDe(texte), code);
+    const lecture = creerLecture(options);
+    lecture.ajouter(texte);
+    assert.equal(lecture.aRedemander(), null);
+  }
 });
 
-test('DMA error', () => {
-  assert.equal(codeDe('LA:ERREUR_DMA 15\n'), 'dma');
-});
-
-test('missing LA:FIN is incomplete', () => {
-  assert.equal(codeDe(`LA:DEBUT 6 0 0 0\n${b64([0x01, 0x11, 0x20])}\n`), 'incomplet');
-});
-
-test('too few bytes is incomplete', () => {
-  assert.equal(codeDe(`LA:DEBUT 6 0 0 0\n${b64([0x01, 0x11])}\nLA:FIN\n`), 'incomplet');
-});
-
-test('a traceback without LA:DEBUT is incomplete', () => {
+test('a traceback or a header alone is incomplete', () => {
   const texte = 'Traceback (most recent call last):\n  File "<stdin>", line 9\nMemoryError: \n';
   assert.equal(codeDe(texte), 'incomplet');
+  assert.equal(codeDe(fausseSortie({ octets: SIX, lignes: [] })), 'incomplet');
 });
 
-test('surplus bytes, invalid base64 or a malformed header are incomplete', () => {
-  const octets = b64([0x01, 0x11, 0x20]);
-  assert.equal(codeDe(`LA:DEBUT 6 0 0 0\n${b64([0x01, 0x11, 0x20, 0x00])}\nLA:FIN\n`), 'incomplet');
-  assert.equal(codeDe('LA:DEBUT 6 0 0 0\n*pas du base64*\nLA:FIN\n'), 'incomplet');
-  for (const entete of [
-    'LA:DEBUT',
-    'LA:DEBUT x 0',
-    'LA:DEBUT -6 0',
-    'LA:DEBUT 6x 0',
-    'LA:DEBUT 6',
-  ]) {
-    assert.equal(codeDe(`${entete}\n${octets}\nLA:FIN\n`), 'incomplet', entete);
-  }
+test('a line of the wrong length, or a header that points outside, is incomplete', () => {
+  assert.equal(codeDe(fausseSortie({ octets: [...SIX, 0], n: 6 })), 'incomplet');
+  assert.equal(codeDe(fausseSortie({ octets: [1, 1], n: 6 })), 'incomplet');
+  assert.equal(codeDe(fausseSortie({ octets: SIX, premier: 6 })), 'incomplet');
+  assert.equal(codeDe(fausseSortie({ octets: SIX, avant: 6 })), 'incomplet');
 });
 
 test('a ring begins at the sample told, and front is the first sample at the level', () => {
   // In time: 1 1 1 0 0 0, the board told the edge one sample late; the ring begins at 2.
-  const texte = `LA:DEBUT 6 0 2 4\n${b64([0x00, 0x11, 0x01])}\nLA:FIN\n`;
-  const declenchement = { broche: 'P1', niveau: 0 };
-  const r = lireCapture(texte, { ...options, declenchement });
+  const texte = fausseSortie({ octets: [0x00, 0x11, 0x01], premier: 2, avant: 4 });
+  const r = lire(texte, { ...options, declenchement: { broche: 'P1', niveau: 0 } });
   assert.deepEqual([...r.echantillons], [1, 1, 1, 0, 0, 0]);
   assert.equal(r.front, 3);
 });
 
 test('front stays where the board says when no sample is at the other level', () => {
-  const texte = `LA:DEBUT 4 0 0 1\n${b64([0x00, 0x00])}\nLA:FIN\n`;
+  const texte = fausseSortie({ octets: [0x00, 0x00], avant: 1 });
   const declenchement = { broche: 'P1', niveau: 0 };
-  assert.equal(lireCapture(texte, { ...options, declenchement }).front, 1);
-  assert.equal(lireCapture(texte, options).front, 0);
+  assert.equal(lire(texte, { ...options, declenchement }).front, 1);
+  assert.equal(lire(texte).front, 0);
 });
 
-test('a header that points outside the samples is incomplete', () => {
-  for (const suite of ['4 0', '0 4']) {
-    const texte = `LA:DEBUT 4 0 ${suite}\n${b64([0x00, 0x00])}\nLA:FIN\n`;
-    assert.equal(codeDe(texte), 'incomplet');
+// --- Lines lost on the way ---------------------------------------------------------------------
+const PERTE = '<DAPLink:Overflow>\r\n';
+const mille = Uint8Array.from({ length: 1000 }, (_, i) => (i * 7) & 0xff);
+const grande = { ...options, echantillons: 2000 };
+const entiers = [...lire(fausseSortie({ octets: mille }), grande).echantillons];
+
+test('wherever the loss falls, only what is missing is asked for, and nothing is false', () => {
+  const sortie = fausseSortie({ octets: mille });
+  for (const taille of [1, 40, 700]) {
+    for (let a = 0; a < sortie.length - 1; a += 13) {
+      const lecture = creerLecture(grande);
+      lecture.ajouter(sortie.slice(0, a) + PERTE + sortie.slice(a + taille));
+      const manque = lecture.aRedemander();
+      if (manque) {
+        assert.ok(manque.length <= Math.ceil(taille / 300) + 1, `${manque} at ${a}`);
+        lecture.ajouter(fausseSortie({ octets: mille, lignes: manque }));
+      }
+      assert.equal(lecture.aRedemander(), null);
+      assert.deepEqual([...lecture.capture().echantillons], entiers);
+    }
   }
+});
+
+test('a loss without its marker is seen too', () => {
+  const sortie = fausseSortie({ octets: mille });
+  const lecture = creerLecture(grande);
+  // The start of the line 1 and the end of the line 2, as long as a whole line.
+  const debut = sortie.indexOf('\r\n1 ') + 2;
+  const longueur = sortie.indexOf('\r\n2 ') - debut + 2;
+  lecture.ajouter(sortie.slice(0, debut + 100) + sortie.slice(debut + 100 + longueur));
+  assert.deepEqual(lecture.aRedemander(), [1, 2]);
+});
+
+test('a header lost alone is asked for without any line', () => {
+  const lecture = creerLecture(grande);
+  lecture.ajouter(fausseSortie({ octets: mille, entete: false }));
+  assert.deepEqual(lecture.aRedemander(), []);
+  lecture.ajouter(fausseSortie({ octets: mille, lignes: [] }));
+  assert.deepEqual([...lecture.capture().echantillons], entiers);
 });

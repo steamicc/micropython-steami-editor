@@ -46,7 +46,8 @@ function vue({ fichiers, texte }, debut = '') {
 // MicroPython. sortie: what the board prints after a restart. radio: what the
 // reading of the radio prints (radio-repl.mjs), null for a MicroPython without
 // stm.rfcore_fw_version. captures: [{ sortie, erreur, arrete }], one per capture script run
-// (sortie: printed, erreur: the traceback, arrete: ended by Arreter). lib: { nom:
+// (sortie: printed, erreur: the traceback, arrete: ended by Arreter); renvois: the same, one
+// per script that asks for lines again. lib: { nom:
 // bytes }, the files of /flash/lib. programme(code): the end of a program run by
 // Essayer, which is refused without it.
 export function fauxRepl({
@@ -60,10 +61,12 @@ export function fauxRepl({
   reparationRatee = false,
   radio = null,
   captures = [],
+  renvois = [],
   lib = {},
   programme = null,
 } = {}) {
   const sorties = [...captures];
+  const envois = [...renvois];
   const carte = ouvrirCarteSimulee({
     fichiers: {
       ...fichiers,
@@ -137,6 +140,19 @@ export function fauxRepl({
         const { sortie: texte = '', erreur = null, arrete = false } = sorties.shift() ?? {};
         if (texte) surSortie(texte);
         return { erreur, arrete };
+      }
+      // The lines of a capture asked for again: the next output of `renvois`.
+      if (code.startsWith('_la([')) {
+        journal.push(`renvoyer ${code.trim()}`);
+        await avant('renvoyer');
+        const { sortie: texte = '', erreur = null, arrete = false } = envois.shift() ?? {};
+        if (texte) surSortie(texte);
+        return { erreur, arrete };
+      }
+      if (code.includes('del _la\n')) {
+        journal.push('liberer');
+        await avant('liberer');
+        return { erreur: null, arrete: false };
       }
       if (code.includes('stm.rfcore_fw_version')) {
         journal.push('radio');

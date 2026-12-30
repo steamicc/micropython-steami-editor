@@ -2,6 +2,7 @@
 // drawn as timing diagrams, measured between two cursors.
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { fausseSortie } from '../src/analyseur/fausseSortie.mjs';
 import { ATTENTE_FRONT_S } from '../src/analyseur/script.mjs';
 import { TEXTES_BUS } from '../src/textes/bus.fr.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
@@ -22,15 +23,11 @@ const graduation = (page) => page.locator('.analyseur-graduation');
 // What the capture script prints: n samples of 1 kHz PWM at 25 % on the first
 // pin (period 100 samples at 100 kHz), one nibble per sample, low one first.
 // avant: how many of them come before the edge.
-function capturePwm(n = 10000, avant = 0) {
+function capturePwm(n = 10000, avant = 0, reste = {}) {
   const niveau = (i) => (i % 100 < 25 ? 1 : 0);
   const octets = Buffer.alloc((n + 1) >> 1);
   for (let i = 0; i < n; i += 2) octets[i >> 1] = niveau(i) | (niveau(i + 1) << 4);
-  const lignes = [];
-  for (let i = 0; i < octets.length; i += 3072) {
-    lignes.push(octets.subarray(i, i + 3072).toString('base64'));
-  }
-  return `LA:DEBUT ${n} 0 0 ${avant}\n${lignes.join('\n')}\nLA:FIN\n`;
+  return fausseSortie({ octets, n, avant, ...reste });
 }
 
 // Without a board yet, the analyser is the one of the simulator (analyseurSimule.spec.mjs).
@@ -116,6 +113,19 @@ test('a click places A, Maj+click places B: the time between them and the duty c
     page.getByText(TEXTES.analyseurMesure('1,000 ms', '1,00 kHz'), { exact: true }),
   ).toBeVisible();
   await expect(page.getByText(TEXTES.analyseurRapport('P1', '25'), { exact: true })).toBeVisible();
+});
+
+test('samples lost in an overflow of the DAPLink are asked for again', async ({ page }) => {
+  const entiere = capturePwm(2000);
+  const captures = [`${entiere.slice(0, 500)}<DAPLink:Overflow>\n${entiere.slice(900)}`];
+  const renvois = [capturePwm(2000, 0, { lignes: [1, 2] })];
+  await ouvrir(page, { captures, renvois });
+  await capturer(page);
+  await expect(page.getByText(TEXTES.analyseurEchec)).toHaveCount(0);
+  const { journal } = await page.evaluate(() => ({ journal: window.__carte.journal }));
+  expect(journal.captures).toBe(1);
+  expect(journal.renvois).toEqual(['_la([1, 2])']);
+  expect(journal.liberations).toBe(1);
 });
 
 test('Zoom avant then Tout voir change then bring back the time scale', async ({ page }) => {
@@ -334,7 +344,8 @@ test('a triggered capture tells the edge at 0 ms, another one does not', async (
 test('Annuler la capture stops it; the capture before is told as such until the next', async ({
   page,
 }) => {
-  await ouvrir(page, { dureeCapture: 3000 });
+  // Long enough to be cancelled, short enough for the 5 s of an expect on a busy machine.
+  await ouvrir(page, { dureeCapture: 2000 });
   const annuler = bouton(page, TEXTES.analyseurAnnuler);
   const ancienne = page.getByText(TEXTES.analyseurAncienne);
   await expect(annuler).toHaveCount(0);

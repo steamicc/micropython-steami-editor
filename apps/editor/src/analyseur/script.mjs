@@ -34,8 +34,9 @@ export const PART_AVANT = 0.1;
 // 64 MHz: 0.595 us per read (119 ms for 200000), so about 60 ms per call. The count of the
 // samples after the edge takes a few reads more for each round.
 const LECTURES_PAR_APPEL = 100000;
-// Bytes of packed samples per base64 line.
-const OCTETS_PAR_LIGNE = 3072;
+// Bytes of packed samples per base64 line. A line is shorter than the serial buffer of the DAPLink
+// (512 bytes): a page that freezes for a moment loses a few lines only, which it asks for again.
+export const OCTETS_PAR_LIGNE = 240;
 
 function bitDe(nom) {
   return BROCHES_PORT_A.find((b) => b.nom === nom)?.bit;
@@ -173,9 +174,12 @@ const demarrageSurFront = (avant) => `        e = array.array('i', [n, ${avant},
 
 /**
  * Builds the MicroPython script that captures the chosen port A pins.
- * Output, one line each: `LA:DEBUT <n> <flags> <first> <before>`, base64 lines
- * of packed samples, `LA:FIN`. The samples are a ring that begins at the sample
- * <first>, and <before> of them were taken before the edge (0 0 without a trigger); or `LA:AUCUN_FRONT`; or `LA:ERREUR_DMA <flags>`.
+ * Output, one line each: `LA:DEBUT <n> <flags> <first> <before> <crc>`, then the packed samples,
+ * `<line number> <base64> <crc>`, where <crc> is the CRC-32 of what precedes it on the line. The
+ * samples are a ring that begins at the sample <first>, and <before> of them were taken before the
+ * edge (0 0 without a trigger). Or `LA:AUCUN_FRONT`, or `LA:ERREUR_DMA <flags>`.
+ * The samples stay on the board, in `_la`, for scriptRenvoi, until SCRIPT_LIBERATION. A script that
+ * is stopped or fails keeps nothing.
  */
 export function scriptCapture({ broches, frequence, echantillons, declenchement = null } = {}) {
   verifier({ broches, frequence, echantillons, declenchement });
@@ -193,7 +197,7 @@ export function scriptCapture({ broches, frequence, echantillons, declenchement 
     fonctions.push('_la_wait');
   }
   return `${attente}${fonctionEmpaquetage(bits)}def _la_run():
-    import array, gc, sys, time, machine, uctypes, binascii
+    import array, gc, time, machine, uctypes, binascii
     from machine import Pin, mem32
     n = ${echantillons}
     pins = [${entrees}]
@@ -239,14 +243,23 @@ ${declenchement ? demarrageSurFront(Math.round(echantillons * PART_AVANT)) : DEM
     _la_pack(buf, buf, n)
     m = (n + 1) // 2
     mv = memoryview(buf)[:m]
-    print('LA:DEBUT', n, flags, debut, avant)
-    for i in range(0, m, ${OCTETS_PAR_LIGNE}):
-        sys.stdout.write(binascii.b2a_base64(mv[i:i + ${OCTETS_PAR_LIGNE}]).decode())
-    print('LA:FIN')
+
+    def dire(texte):
+        print(texte, binascii.crc32(texte))
+
+    def envoyer(lignes):
+        dire('LA:DEBUT %d %d %d %d' % (n, flags, debut, avant))
+        for k in lignes:
+            i = k * ${OCTETS_PAR_LIGNE}
+            t = binascii.b2a_base64(mv[i:i + ${OCTETS_PAR_LIGNE}]).decode().strip()
+            dire('%d %s' % (k, t))
+
+    envoyer(range((m + ${OCTETS_PAR_LIGNE - 1}) // ${OCTETS_PAR_LIGNE}))
+    return envoyer
 
 
 try:
-    _la_run()
+    _la = _la_run()
 finally:
     del ${fonctions.join(', ')}
     import gc
@@ -254,3 +267,14 @@ finally:
     del gc
 `;
 }
+
+// Sends the header and these lines of the last capture again.
+export const scriptRenvoi = (lignes) => `_la([${lignes.join(', ')}])\n`;
+
+// Gives the memory of the samples back.
+export const SCRIPT_LIBERATION = `_la = None
+del _la
+import gc
+gc.collect()
+del gc
+`;

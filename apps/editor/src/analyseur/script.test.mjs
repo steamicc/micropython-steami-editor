@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ouvrirCarteReelle } from '../carte/replReel.mjs';
 import { sansCodeMachine } from '../simulateur/codeMachine.mjs';
-import { lireCapture } from './lecture.mjs';
+import { creerLecture } from './lecture.mjs';
 import {
   ATTENTE_FRONT_S,
   BROCHES_PORT_A,
@@ -10,7 +10,9 @@ import {
   ECHANTILLONS_DEFAUT,
   FREQUENCES,
   FREQUENCE_DEFAUT,
+  SCRIPT_LIBERATION,
   scriptCapture,
+  scriptRenvoi,
 } from './script.mjs';
 
 const base = { broches: ['P1'], frequence: 100000, echantillons: 10000, declenchement: null };
@@ -103,14 +105,12 @@ test('without trigger there is no wait and the timer starts at once', () => {
 
 test('the script prints the output protocol', () => {
   const s = scriptCapture(base);
-  assert.ok(s.includes("print('LA:DEBUT', n, flags, debut, avant)"));
-  assert.ok(s.includes("print('LA:FIN')"));
+  assert.ok(s.includes("dire('LA:DEBUT %d %d %d %d' % (n, flags, debut, avant))"));
   assert.ok(s.includes("print('LA:ERREUR_DMA', flags)"));
-  assert.ok(s.includes('3072'));
   assert.ok(s.includes('binascii.b2a_base64'));
 });
 
-test('the script leaves nothing at the global level', () => {
+test('the script leaves only the samples at the global level', () => {
   const s = scriptCapture({ ...base, declenchement: { broche: 'P1', niveau: 0 } });
   assert.ok(s.includes('del _la_run, _la_pack, _la_wait'));
   assert.ok(scriptCapture(base).includes('del _la_run, _la_pack\n'));
@@ -232,8 +232,14 @@ del _faux
 `;
 
 // limite: the ms of the clock for each sample.
-async function essayer({ niveaux, pas = 0.6, limite = 0.001, declenchement }) {
-  const reglages = { ...base, frequence: 1000000, echantillons: 2000, declenchement };
+async function essayer({
+  niveaux,
+  pas = 0.6,
+  limite = 0.001,
+  declenchement = null,
+  echantillons = 2000,
+}) {
+  const reglages = { ...base, frequence: 1000000, echantillons, declenchement };
   const carte = await ouvrirCarteReelle();
   const repl = carte.brancher();
   const jouer = async (code) => {
@@ -245,6 +251,7 @@ async function essayer({ niveaux, pas = 0.6, limite = 0.001, declenchement }) {
     return sortie;
   };
   await jouer(FAUX({ niveaux, pas, limite }));
+  const nomsAvant = carte.noms();
   // Plain Python reads bytes where viper reads 16 bits.
   const script = sansCodeMachine(scriptCapture(reglages)).replace(
     '_la_pack(buf, buf, n)',
@@ -253,7 +260,9 @@ async function essayer({ niveaux, pas = 0.6, limite = 0.001, declenchement }) {
   const sortie = await jouer(script);
   // Whatever happens, the timer and the DMA no longer run.
   assert.match(await jouer('essai()'), /ARRET 0 0/);
-  return { sortie, lire: () => lireCapture(sortie, reglages) };
+  const lecture = creerLecture(reglages);
+  lecture.ajouter(sortie);
+  return { sortie, jouer, lire: () => lecture.capture(), noms: () => carte.noms(), nomsAvant };
 }
 
 const PASSE_A_0 = { broche: 'P1', niveau: 0 };
@@ -327,4 +336,43 @@ test('run: without a trigger, the samples from the start', async () => {
     [1, 500],
     [0, 1500],
   ]);
+});
+
+test('run: lines are sent again as they were, then nothing stays on the board', async () => {
+  const niveaux = Array.from({ length: 60 }, (_, i) => [i * 37, i & 1]);
+  const { sortie, jouer, noms, nomsAvant } = await essayer({ niveaux });
+  const lignes = sortie.split('\n');
+  // Header, 5 lines for 1000 bytes, then nothing.
+  assert.equal(lignes.length, 7);
+  assert.ok(lignes.every((l) => l.length < 400));
+  assert.deepEqual(noms(), [...nomsAvant, '_la'].sort());
+  const attendues = [lignes[0], lignes[2], lignes[5], ''].join('\n');
+  assert.equal(await jouer(scriptRenvoi([1, 4])), attendues);
+  assert.equal(await jouer(scriptRenvoi([])), `${lignes[0]}\n`);
+  await jouer(SCRIPT_LIBERATION);
+  assert.deepEqual(noms(), nomsAvant);
+});
+
+test('run: the longest capture is whole', async () => {
+  const { lire } = await essayer({
+    niveaux: [
+      [0, 1],
+      [19990, 0],
+    ],
+    echantillons: 20000,
+  });
+  assert.deepEqual(suites(lire().echantillons), [
+    [1, 19990],
+    [0, 10],
+  ]);
+});
+
+test('run: after a capture without an edge, the release has nothing to do', async () => {
+  const { jouer, noms, nomsAvant } = await essayer({
+    niveaux: [[0, 1]],
+    limite: 1,
+    declenchement: PASSE_A_0,
+  });
+  await jouer(SCRIPT_LIBERATION);
+  assert.deepEqual(noms(), nomsAvant);
 });
