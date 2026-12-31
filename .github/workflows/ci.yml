@@ -48,6 +48,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Lint the Python scripts (ruff)
+        run: pipx run ruff==0.17.6 check --output-format=github .
+
       - name: Check the format
         run: npm run format:check
 
