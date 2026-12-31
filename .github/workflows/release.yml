@@ -127,6 +127,7 @@ jobs:
     needs: demo
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     outputs:
       editor_tag: ${{ steps.new_editor_release.outputs.tag }}
       connection_tag: ${{ steps.new_release.outputs.connection }}
@@ -321,6 +322,7 @@ jobs:
       (needs.release.outputs.editor_tag != '' || needs.release.outputs.connection_tag != '' ||
       needs.release.outputs.partage_tag != '') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       actions: write
     steps:

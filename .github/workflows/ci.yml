@@ -19,6 +19,7 @@ jobs:
   controles:
     name: checks
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -95,6 +96,7 @@ jobs:
   tri:
     name: e2e needed
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       e2e: ${{ steps.tri.outputs.e2e }}
     steps:
@@ -201,6 +203,7 @@ jobs:
     needs: [controles, tri, e2e]
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Read the results of the other jobs
         env:
