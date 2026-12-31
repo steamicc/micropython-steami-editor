@@ -79,7 +79,7 @@ npm run build -w apps/editor    # production build in apps/editor/dist
 ```
 
 - **Pins**: `.github/workflows/epinglages.yml` keeps the files of `apps/editor/epinglage/` up to date
-  (except `partage.json`), every hour, in one pull request merged once `ci-ok` and `pr-title` are green
+  (except `partage.json`), every hour, in one pull request merged once `ci-ok`, `check-commit-messages` and `pr-title` are green
   ([how it works](https://github.com/steamicc/epinglages)). The firmware, DAPLink and the radio stack
   follow the pins of [`wiki_steami`](https://github.com/steamicc/wiki_steami); the examples and the
   extensions, their releases; the pages of the examples, the two wikis. A version that breaks the CI
@@ -212,7 +212,7 @@ npm run build -w apps/editor    # production build in apps/editor/dist
 - Commits and pull request titles: Conventional Commits in English, lowercase description without
   a final period, for example `feat(connection): add the raw REPL module`. No `!` and no
   `BREAKING CHANGE` before 1.0.0.
-- Pull requests are squash-merged once the `ci-ok` and `pr-title` checks are green.
+- Pull requests are squash-merged once the `ci-ok`, `check-commit-messages` and `pr-title` checks are green.
 
 ## Releases
 
