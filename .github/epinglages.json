@@ -1,7 +1,11 @@
 {
   "titre": "fix(editor): pin {resume}",
   "langue": "en",
-  "checks": { "ci-ok": "ci.yml", "pr-title": "pr-title.yml" },
+  "checks": {
+    "ci-ok": "ci.yml",
+    "check-commit-messages": "check-commits.yml",
+    "pr-title": "pr-title.yml"
+  },
   "sources": {
     "firmware": {
       "type": "commande",

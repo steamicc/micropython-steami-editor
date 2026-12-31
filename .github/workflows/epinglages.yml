@@ -1,7 +1,7 @@
 name: Pins
 
 # Pins the new upstream versions, all in one pull request (branch chore/epinglages), merged
-# once ci-ok and pr-title are green. When it is red, the bot makes it again with fewer versions
+# once ci-ok, check-commit-messages and pr-title are green. When it is red, the bot makes it again with fewer versions
 # until it isolates the one that breaks: that version is held by an issue epinglage-bloque,
 # and the others go on. How it works: https://github.com/steamicc/epinglages
 #
@@ -15,7 +15,7 @@ name: Pins
 #
 # Requires the secrets RELEASE_APP_ID and RELEASE_APP_SECRET, the App installed on this
 # repository (Actions, Contents, Issues and Pull requests in write), « Allow auto-merge »
-# checked, and the ruleset of main requiring ci-ok and pr-title with no bypass for the App.
+# checked, and the ruleset of main requiring ci-ok, check-commit-messages and pr-title with no bypass for the App.
 
 on:
   workflow_dispatch:
