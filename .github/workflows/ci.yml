@@ -1,6 +1,6 @@
 name: CI
 
-# The job ci is the required status check of the ruleset on main: keep its name. It
+# The job ci-ok is the required status check of the ruleset on main: keep its name. It
 # only reads the results of the others.
 on:
   push:
@@ -15,11 +15,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Everything but the end-to-end tests.
-  controles:
-    name: checks
+  # Reads the files, runs nothing of the editor.
+  lint:
+    name: lint
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,6 +53,23 @@ jobs:
 
       - name: Check the format
         run: npm run format:check
+
+  # Everything but the end-to-end tests.
+  tests:
+    name: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.0
+          cache: npm
+
+      - run: npm ci
 
       - name: Test
         run: npm test
@@ -109,8 +126,8 @@ jobs:
   # A pull request whose files cannot change the editor goes without the end-to-end tests
   # (apps/editor/scripts/tri-e2e.mjs). The choice is made in a job, not with paths: at the top,
   # for the required check to always report. On main, everything runs.
-  tri:
-    name: e2e needed
+  changes:
+    name: changes
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -138,8 +155,8 @@ jobs:
   # browser shares them between four machines.
   e2e:
     name: e2e (${{ matrix.navigateur }} ${{ matrix.part }}/4)
-    needs: tri
-    if: needs.tri.outputs.e2e != 'false'
+    needs: changes
+    if: needs.changes.outputs.e2e != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -183,7 +200,7 @@ jobs:
           essayer sudo env "PATH=$PATH" timeout -k 10 180 npx playwright install-deps "$E2E_NAVIGATEUR"
           essayer timeout -k 10 180 npx playwright install "$E2E_NAVIGATEUR"
 
-      # The demo is tested in the archive of a release, which the job checks builds too, with the
+      # The demo is tested in the archive of a release, which the job tests builds too, with the
       # same bytes. The other browsers test the page as built.
       - name: Build the archive of the demo for the wiki
         if: matrix.navigateur == 'chromium'
@@ -213,22 +230,23 @@ jobs:
           retention-days: 14
 
   # Always runs: a skipped check would count as a success. Fails if a job above failed or was
-  # cancelled; the end-to-end tests may be skipped only when the job tri said so.
-  ci:
-    name: ci
-    needs: [controles, tri, e2e]
+  # cancelled; the end-to-end tests may be skipped only when the job changes said so.
+  ci-ok:
+    name: ci-ok
+    needs: [lint, tests, changes, e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Read the results of the other jobs
         env:
-          CONTROLES: ${{ needs.controles.result }}
-          TRI: ${{ needs.tri.result }}
-          E2E_UTILES: ${{ needs.tri.outputs.e2e }}
+          LINT: ${{ needs.lint.result }}
+          TESTS: ${{ needs.tests.result }}
+          CHANGES: ${{ needs.changes.result }}
+          E2E_UTILES: ${{ needs.changes.outputs.e2e }}
           E2E: ${{ needs.e2e.result }}
         run: |
-          echo "checks: $CONTROLES; e2e needed: $TRI, $E2E_UTILES; e2e: $E2E"
-          [ "$CONTROLES" = success ] && [ "$TRI" = success ] || exit 1
+          echo "lint: $LINT; tests: $TESTS; changes: $CHANGES, e2e needed: $E2E_UTILES; e2e: $E2E"
+          [ "$LINT" = success ] && [ "$TESTS" = success ] && [ "$CHANGES" = success ] || exit 1
           if [ "$E2E_UTILES" = false ]; then attendu=skipped; else attendu=success; fi
           [ "$E2E" = "$attendu" ]
