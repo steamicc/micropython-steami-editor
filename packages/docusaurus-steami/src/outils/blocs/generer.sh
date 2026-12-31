@@ -16,7 +16,7 @@
 # l'écart des programmes inchangés (même empreinte, même commit d'interfaces,
 # fichiers présents : ni conversion ni rendu, fichiers gardés tels quels),
 # conversion des autres en projets Vittascience (py2vitta.py --strict
-# --require-equal), rendu SVG (render-blocks.mjs, navigateur lancé par
+# --require-equivalent), rendu SVG (render-blocks.mjs, navigateur lancé par
 # with-steami-browser.sh), puis mise à jour de static/blocs/ et du manifeste
 # (manifeste.mjs). Les blocs isolés suivent le même chemin :
 # mise à l'écart des blocs inchangés (même commit d'interfaces, image
@@ -75,7 +75,7 @@ else
   echo "Conversion de ${#programmes[@]} programme(s) en blocs (interfaces $commit)..."
   # Code de sortie non nul dès qu'un programme échoue : le rapport dit lequel.
   if ! python3 "$scripts_interfaces/py2vitta.py" "${programmes[@]}" \
-    --out-dir "$travail/vitta" --strict --require-equal --report "$travail/rapport.json"; then
+    --out-dir "$travail/vitta" --strict --require-equivalent --report "$travail/rapport.json"; then
     echo "py2vitta.py signale au moins un échec (détail dans le rapport)."
   fi
   if [ ! -f "$travail/rapport.json" ]; then
