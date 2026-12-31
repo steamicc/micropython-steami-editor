@@ -18,18 +18,18 @@ test('adresses de MakeCode', () => {
   assert.match(adresseSimulateur('a = "&?"'), /&code=a%20%3D%20%22%26%3F%22$/);
 });
 
-test('creerChoix : Vittascience par défaut, choix gardé et annoncé', () => {
+test('creerChoix : MakeCode par défaut, choix gardé et annoncé', () => {
   const garde = new Map();
   const localStorage = { getItem: (c) => garde.get(c) ?? null, setItem: (c, v) => garde.set(c, v) };
   const choix = creerChoix({ localStorage });
-  assert.equal(choix.editeur, 'vittascience');
+  assert.equal(choix.editeur, 'makecode');
   let appels = 0;
   const quitter = choix.abonner(() => (appels += 1));
-  choix.choisir('makecode');
+  choix.choisir('vittascience');
   quitter();
-  choix.choisir('makecode');
+  choix.choisir('vittascience');
   assert.equal(appels, 1);
-  assert.equal(creerChoix({ localStorage }).editeur, 'makecode');
+  assert.equal(creerChoix({ localStorage }).editeur, 'vittascience');
 });
 
 test('creerChoix : sans stockage, le choix vaut pour la page', () => {
@@ -39,9 +39,9 @@ test('creerChoix : sans stockage, le choix vaut pour la page', () => {
     },
   };
   const choix = creerChoix(fenetre);
-  assert.equal(choix.editeur, 'vittascience');
-  choix.choisir('makecode');
   assert.equal(choix.editeur, 'makecode');
+  choix.choisir('vittascience');
+  assert.equal(choix.editeur, 'vittascience');
 });
 
 test('cadrePossible : refusé seulement dans une page isolée sans credentialless', () => {

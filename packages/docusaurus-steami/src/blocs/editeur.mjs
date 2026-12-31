@@ -4,11 +4,11 @@ import { creerChoix } from './makecode.mjs';
 
 export const choix = creerChoix();
 
-/** L'éditeur choisi : 'vittascience' (aussi au rendu serveur) ou 'makecode'. */
+/** L'éditeur choisi : 'makecode' (aussi au rendu serveur) ou 'vittascience'. */
 export function useEditeur() {
   return useSyncExternalStore(
     choix.abonner,
     () => choix.editeur,
-    () => 'vittascience',
+    () => 'makecode',
   );
 }
