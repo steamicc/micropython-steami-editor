@@ -16,8 +16,8 @@ export const adresseSimulateur = (code) =>
 // ---- L'éditeur choisi, le même dans toutes les pages ----
 
 export const EDITEURS = [
-  { id: 'vittascience', libelle: 'Vittascience' },
   { id: 'makecode', libelle: 'MakeCode' },
+  { id: 'vittascience', libelle: 'Vittascience' },
 ];
 const CLE = 'steami-editeur-blocs';
 
@@ -26,9 +26,9 @@ export function creerChoix(fenetre = globalThis) {
   const abonnes = new Set();
   const lire = () => {
     try {
-      return fenetre.localStorage.getItem(CLE) === 'makecode' ? 'makecode' : 'vittascience';
+      return fenetre.localStorage.getItem(CLE) === 'vittascience' ? 'vittascience' : 'makecode';
     } catch {
-      return 'vittascience';
+      return 'makecode';
     }
   };
   let choix = null;
