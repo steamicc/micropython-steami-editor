@@ -20,6 +20,7 @@ Node.js 20.18 or later.
 npm ci          # also installs the git hooks (husky)
 npm test        # node --test on packages/**/*.test.mjs
 npm run lint
+pipx run ruff==0.17.6 check .   # the Python scripts
 npm run format:check
 ```
 

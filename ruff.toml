@@ -1,0 +1,13 @@
+# ruff settings (the version is pinned in .github/workflows/ci.yml).
+# Real errors only: no style rule, no imposed format.
+target-version = "py310"
+
+[lint]
+# F: pyflakes; E9: syntax; B: common traps (bugbear).
+select = ["F", "E9", "B"]
+
+[lint.per-file-ignores]
+# MicroPython code: its zip() has no strict=, and it has no exception chaining.
+"apps/editor/src/simulateur/python/*.py" = ["B904", "B905"]
+# The time module of the board, which gives again some names of utime.
+"apps/editor/src/simulateur/python/time.py" = ["F401"]
