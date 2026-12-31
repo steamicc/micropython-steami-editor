@@ -107,6 +107,16 @@ test('clés triées : même sortie sur deux appels, quel que soit l’ordre', ()
   assert.equal(serialiserManifeste(second.manifeste), serialiserManifeste(premier.manifeste));
 });
 
+test('majManifeste : un programme équivalent est accepté', () => {
+  const [a] = [{ sample: 'p/a', fichier: 'p__a', page: 'a.md', source: 'main.py', empreinte: 'e' }];
+  const maj = (entree) =>
+    majManifeste({}, [a], [{ input: 'p__a.py', generic: [], equal: false, ...entree }], 'c1')
+      .echecs;
+  assert.deepEqual(maj({ equivalent: true }), []);
+  assert.equal(maj({ equivalent: false }).length, 1);
+  assert.equal(maj({ equivalent: true, generic: ['x'] }).length, 1);
+});
+
 test('serialiserManifeste → JSON indenté de 2 espaces avec fin de ligne', () => {
   assert.equal(serialiserManifeste({}), '{}\n');
   assert.equal(

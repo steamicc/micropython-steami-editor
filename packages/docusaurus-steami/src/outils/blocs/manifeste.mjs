@@ -53,7 +53,10 @@ function raisonEchec(entree) {
   if (!entree) return 'absent du rapport de py2vitta';
   if (entree.error) return entree.error;
   if (entree.generic?.length) return `blocs génériques : ${entree.generic.join(' ; ')}`;
-  if (entree.equal !== true) return 'code régénéré différent du code du sample';
+  // Équivalent : seule l'écriture change (`a <= x <= b`, constantes…), pas ce que fait le programme.
+  if (entree.equal !== true && entree.equivalent !== true) {
+    return 'code régénéré différent du code du sample';
+  }
   return null;
 }
 
