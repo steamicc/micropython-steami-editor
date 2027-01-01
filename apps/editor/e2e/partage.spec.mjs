@@ -288,6 +288,74 @@ test('a zip of more than 50 files is refused with a clear text', async ({ page }
   await expect(page.getByRole('alert')).toContainText(TEXTES.archiveTropDeFichiers);
 });
 
+test('50 modules without main.py are refused, recoverable via « Ouvrir pour alléger », then round-trip cleanly', async ({
+  page,
+}) => {
+  await ouvrirPage(page);
+  const entrees = {};
+  for (let i = 0; i < 50; i += 1) entrees[`m${i}.py`] = strToU8('x = 1\n');
+  await bouton(page, 'Ouvrir').click();
+  await liste(page)
+    .locator('input[type=file]')
+    .setInputFiles({
+      name: 'cinquante_modules.zip',
+      mimeType: 'application/zip',
+      buffer: Buffer.from(zipSync(entrees)),
+    });
+  const alerte = page.getByRole('alert');
+  await expect(alerte).toContainText(TEXTES.archiveTropDeFichiers);
+  await alerte.getByRole('button', { name: TEXTES.ouvrirPourAlleger }).click();
+  await expect(avis(page)).toContainText('51 fichiers');
+
+  // Saving while still over limits downloads the backup and warns clearly.
+  const [horsLimites] = await Promise.all([
+    page.waitForEvent('download'),
+    bouton(page, 'Enregistrer').click(),
+  ]);
+  expect(await horsLimites.path()).toBeTruthy();
+  await expect(page.getByRole('alert')).toContainText('51 fichiers');
+
+  // Removing one module brings the project back to 50 files: Save -> Open succeeds.
+  await page.getByRole('button', { name: 'Actions sur m0.py' }).click();
+  await page.getByRole('menuitem', { name: 'Supprimer m0.py' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Supprimer', exact: true }).click();
+  await expect(page.getByRole('tab', { name: 'm0.py' })).toHaveCount(0);
+
+  const [telechargement] = await Promise.all([
+    page.waitForEvent('download'),
+    bouton(page, 'Enregistrer').click(),
+  ]);
+  const octets = await readFile(await telechargement.path());
+  await bouton(page, 'Ouvrir').click();
+  await liste(page).locator('input[type=file]').setInputFiles({
+    name: telechargement.suggestedFilename(),
+    mimeType: 'application/zip',
+    buffer: octets,
+  });
+  await expect(
+    page.getByRole('tablist', { name: 'Fichiers du projet' }).getByRole('tab'),
+  ).toHaveCount(50);
+});
+
+test('two accented data files exceeding 1 MB UTF-8 together are refused before Enregistrer', async ({
+  page,
+}) => {
+  await ouvrirPage(page);
+  const accentue = Buffer.from('é'.repeat(300_000), 'utf8'); // 600 KB UTF-8
+  await bouton(page, 'Ouvrir').click();
+  await liste(page)
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'a.txt', mimeType: 'text/plain', buffer: accentue });
+  await expect(page.getByRole('tab', { name: 'a.txt' })).toBeVisible();
+
+  await bouton(page, 'Ouvrir').click();
+  await liste(page)
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'b.txt', mimeType: 'text/plain', buffer: accentue });
+  await expect(page.getByRole('alert')).toContainText(TEXTES.erreurProjetTropGros);
+  await expect(page.getByRole('tab', { name: 'b.txt' })).toHaveCount(0);
+});
+
 test('the list shows the name and a relative date, and deletes after a confirmation', async ({
   page,
 }) => {

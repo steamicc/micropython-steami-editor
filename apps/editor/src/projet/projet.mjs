@@ -7,11 +7,29 @@ export { FICHIER_PRINCIPAL };
 // What the editor lets a project grow to (a link or an archive made from it
 // stays readable), and what the screen can still take at start.
 export const NB_MAX_FICHIERS = 50;
-export const TAILLE_MAX_PROJET = 1024 * 1024; // characters, all files together
+export const TAILLE_MAX_PROJET = 1024 * 1024; // UTF-8 bytes, all files together
+export const TAILLE_MAX_METADONNEES = 4096; // UTF-8 bytes for projet.json
 export const LONGUEUR_MAX_NOM = 100;
 const LONGUEUR_MAX_FICHIER = 100; // with its suffixes, below the 255 of FAT
-const NB_MAX_FICHIERS_OUVERTURE = 1000;
-const TAILLE_MAX_OUVERTURE = 5 * 1024 * 1024;
+export const NB_MAX_FICHIERS_OUVERTURE = 1000;
+export const TAILLE_MAX_OUVERTURE = 5 * 1024 * 1024;
+
+const encodeurUtf8 = new TextEncoder();
+export const tailleUtf8 = (texte) => encodeurUtf8.encode(texte).length;
+export const tailleProjet = (projet) =>
+  projet.fichiers.reduce((n, f) => n + tailleUtf8(f.contenu), 0);
+
+// null when the project fits within the normal limits (50 files, 1 MB UTF-8),
+// otherwise { fichiers, octets } with the actual counts that exceed them.
+export function depassementProjet(projet) {
+  const fichiers = projet.fichiers.length;
+  const octets = tailleProjet(projet);
+  if (fichiers <= NB_MAX_FICHIERS && octets <= TAILLE_MAX_PROJET) return null;
+  return {
+    fichiers: fichiers > NB_MAX_FICHIERS ? fichiers : 0,
+    octets: octets > TAILLE_MAX_PROJET ? octets : 0,
+  };
+}
 
 // A project the screen can show without freezing: only the pathological ones
 // (a base filled by hand, an old version) are refused.
@@ -24,7 +42,7 @@ export function projetAcceptable(projet) {
   let total = 0;
   for (const f of projet.fichiers) {
     if (typeof f?.nom !== 'string' || typeof f.contenu !== 'string') return false;
-    total += f.contenu.length;
+    total += tailleUtf8(f.contenu);
   }
   return total <= TAILLE_MAX_OUVERTURE;
 }
@@ -50,11 +68,7 @@ export function nomLibre(nom, pris) {
 
 // Within what a share link or an archive can carry.
 export function projetPartageable(projet) {
-  return (
-    projet.fichiers.length <= NB_MAX_FICHIERS &&
-    projet.nom.trim().length <= LONGUEUR_MAX_NOM &&
-    projet.fichiers.reduce((n, f) => n + f.contenu.length, 0) <= TAILLE_MAX_PROJET
-  );
+  return depassementProjet(projet) === null && projet.nom.trim().length <= LONGUEUR_MAX_NOM;
 }
 
 const NOM_VALIDE = /^[A-Za-z_][A-Za-z0-9_]*\.(?:py|txt|json|csv)$/;
@@ -121,9 +135,10 @@ export function ajouterFichier(projet, nom, contenu = '') {
   const erreur = nomFichierValide(nom, projet);
   if (erreur) throw new Error(erreur);
   if (projet.fichiers.length >= NB_MAX_FICHIERS) throw new Error(TEXTES.erreurTropDeFichiers);
-  // The same total a share link or an archive can carry.
-  const total = projet.fichiers.reduce((n, f) => n + f.contenu.length, 0);
-  if (total + contenu.length > TAILLE_MAX_PROJET) throw new Error(TEXTES.erreurProjetTropGros);
+  // The same total a share link or an archive can carry (UTF-8 bytes).
+  if (tailleProjet(projet) + tailleUtf8(contenu) > TAILLE_MAX_PROJET) {
+    throw new Error(TEXTES.erreurProjetTropGros);
+  }
   return touche(projet, [...projet.fichiers, { nom, contenu }]);
 }
 
