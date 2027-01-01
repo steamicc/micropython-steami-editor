@@ -25,6 +25,11 @@ export const FREQUENCE_DEFAUT = 100000;
 export const ECHANTILLONS = [2000, 5000, 10000, 20000];
 export const ECHANTILLONS_DEFAUT = 10000;
 export const ATTENTE_FRONT_S = 10;
+// Margin added to the expected sample acquisition duration (echantillons / frequence)
+// so a stalled DMA is detected without ever cutting off a slow valid capture (e.g. 20 s at 1 kHz).
+export const MARGE_ACQUISITION_MS = 2000;
+export const delaiAcquisitionMs = (echantillons, frequence) =>
+  Math.ceil((echantillons / frequence) * 1000) + MARGE_ACQUISITION_MS;
 
 // The share of a triggered capture that comes before the edge, so that the edge is seen.
 export const PART_AVANT = 0.1;
@@ -152,22 +157,45 @@ def _la_pack(src: ptr16, dst: ptr8, n: int):
 }
 
 // Without a trigger: the DMA stops by itself at the end of the buffer.
-const DEMARRAGE = `        mem32[CR1] = 1                     # CEN
+// Watch DMA error flags (TEIF7 = bit 27), channel enable (CCR.EN) and elapsed time
+// so a stalled DMA never hangs the capture.
+const demarrageDirect = (delaiAcq) => `        t0 = time.ticks_ms()
+        mem32[CR1] = 1                     # CEN
         while mem32[CNDTR]:
-            pass
+            if (mem32[ISR] & 0x08000000) or not (mem32[CCR] & 1):
+                print('LA:ERREUR_DMA', (mem32[ISR] >> (4 * (CH - 1))) & 0xF)
+                return
+            if time.ticks_diff(time.ticks_ms(), t0) >= ${delaiAcq}:
+                print('LA:DMA_FIGE')
+                return
         debut = avant = 0
 `;
 
 // The oldest sample is the next one that the DMA would write. A late stop loses as many samples
 // before the edge, hence the count made after it.
-const demarrageSurFront = (avant) => `        e = array.array('i', [n, ${avant}, 0, 0, 0, 0])
+const demarrageSurFront = (
+  avant,
+  delaiAcq,
+) => `        e = array.array('i', [n, ${avant}, 0, 0, 0, 0])
         mem32[CR1] = 1                     # CEN
         # Bounded viper chunks, so that Ctrl-C works.
         t0 = time.ticks_ms()
+        t_front = None
         while _la_wait(e, ${LECTURES_PAR_APPEL}) != 3:
-            if e[2] < 2 and time.ticks_diff(time.ticks_ms(), t0) >= ${ATTENTE_FRONT_S * 1000}:
-                print('LA:AUCUN_FRONT')
+            maintenant = time.ticks_ms()
+            if (mem32[ISR] & 0x08000000) or not (mem32[CCR] & 1):
+                print('LA:ERREUR_DMA', (mem32[ISR] >> (4 * (CH - 1))) & 0xF)
                 return
+            if e[2] < 2:
+                if time.ticks_diff(maintenant, t0) >= ${ATTENTE_FRONT_S * 1000}:
+                    print('LA:AUCUN_FRONT')
+                    return
+            else:
+                if t_front is None:
+                    t_front = maintenant
+                elif time.ticks_diff(maintenant, t_front) >= ${delaiAcq}:
+                    print('LA:DMA_FIGE')
+                    return
         debut = (n - mem32[CNDTR]) % n
         avant = max(0, n - e[4] - (debut - e[3]) % n)
 `;
@@ -196,6 +224,7 @@ export function scriptCapture({ broches, frequence, echantillons, declenchement 
     attente = fonctionAttente(bitDe(declenchement.broche), declenchement.niveau);
     fonctions.push('_la_wait');
   }
+  const delaiAcq = delaiAcquisitionMs(echantillons, frequence);
   return `${attente}${fonctionEmpaquetage(bits)}def _la_run():
     import array, gc, time, machine, uctypes, binascii
     from machine import Pin, mem32
@@ -227,7 +256,7 @@ export function scriptCapture({ broches, frequence, echantillons, declenchement 
         mem32[PSC] = 0; mem32[ARR] = per - 1; mem32[CNT] = 0
         mem32[EGR] = 1
         mem32[DIER] = 1 << 8               # UDE
-${declenchement ? demarrageSurFront(Math.round(echantillons * PART_AVANT)) : DEMARRAGE}        mem32[CR1] = 0; mem32[DIER] = 0
+${declenchement ? demarrageSurFront(Math.round(echantillons * PART_AVANT), delaiAcq) : demarrageDirect(delaiAcq)}        mem32[CR1] = 0; mem32[DIER] = 0
         flags = (mem32[ISR] >> (4 * (CH - 1))) & 0xF
         mem32[CCR] = 0
     finally:

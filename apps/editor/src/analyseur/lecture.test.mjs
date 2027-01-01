@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { csvDeCapture } from './chronogrammes.mjs';
 import { fausseSortie } from './fausseSortie.mjs';
-import { ErreurCapture, creerLecture, signer } from './lecture.mjs';
+import { ErreurCapture, creerLecture, placerFront, signer } from './lecture.mjs';
 
 const options = { broches: ['P1', 'P3'], frequence: 100000, echantillons: 6 };
 const SIX = [0x01, 0x11, 0x20];
@@ -45,14 +46,16 @@ test('an odd count ignores the high nibble of the last byte', () => {
   assert.deepEqual([...lire(texte).echantillons], [1, 0, 1]);
 });
 
-test('no edge, a DMA error: nothing to ask for again', () => {
+test('no edge, a DMA error or stall: nothing to ask for again', () => {
   for (const [texte, code] of [
     ['>>> \nLA:AUCUN_FRONT\n', 'aucun-front'],
     ['LA:ERREUR_DMA 15\n', 'dma'],
+    ['LA:DMA_FIGE\n', 'dma-fige'],
   ]) {
     assert.equal(codeDe(texte), code);
     const lecture = creerLecture(options);
     lecture.ajouter(texte);
+    assert.equal(lecture.refus(), true);
     assert.equal(lecture.aRedemander(), null);
   }
 });
@@ -81,8 +84,57 @@ test('a ring begins at the sample told, and front is the first sample at the lev
 test('front stays where the board says when no sample is at the other level', () => {
   const texte = fausseSortie({ octets: [0x00, 0x00], avant: 1 });
   const declenchement = { broche: 'P1', niveau: 0 };
-  assert.equal(lire(texte, { ...options, declenchement }).front, 1);
+  const r = lire(texte, { ...options, declenchement });
+  assert.equal(r.front, 1);
+  assert.equal(r.frontIncertain, false);
   assert.equal(lire(texte).front, 0);
+});
+
+test('short pulses (1 or 2 samples) still place 0 ms on the actual edge and in the CSV', () => {
+  // 1-sample high pulse at sample 1, board reports avant = 3 where the pin is already low.
+  const unEchantillon = fausseSortie({ octets: [0x10, 0x00, 0x00], n: 6, avant: 3 });
+  const r1 = lire(unEchantillon, {
+    broches: ['P1'],
+    frequence: 1000000,
+    echantillons: 6,
+    declenchement: { broche: 'P1', niveau: 1 },
+  });
+  assert.deepEqual([...r1.echantillons], [0, 1, 0, 0, 0, 0]);
+  assert.equal(r1.front, 1);
+  assert.equal(r1.frontIncertain, false);
+  const lignesCsv = csvDeCapture(r1).trim().split('\r\n');
+  assert.equal(lignesCsv[1], '-0,001;0');
+  assert.equal(lignesCsv[2], '0,000;1');
+
+  // 2-sample high pulse at samples 1..2, board reports avant = 4.
+  const deuxEchantillons = Uint8Array.from([0, 1, 1, 0, 0, 0]);
+  assert.deepEqual(placerFront(deuxEchantillons, { broche: 'P1', niveau: 1 }, ['P1'], 4), {
+    front: 1,
+    frontIncertain: false,
+  });
+
+  // 1-sample low pulse (falling edge) at sample 1, board reports avant = 3.
+  const descendant = Uint8Array.from([1, 0, 1, 1, 1, 1]);
+  assert.deepEqual(placerFront(descendant, { broche: 'P1', niveau: 0 }, ['P1'], 3), {
+    front: 1,
+    frontIncertain: false,
+  });
+});
+
+test('several plausible edges in the window signal uncertainty, while a long plateau stays exact', () => {
+  // Two rising edges at 1 and 3 within the window of avant = 4.
+  const rafale = Uint8Array.from([0, 1, 0, 1, 0, 0]);
+  assert.deepEqual(placerFront(rafale, { broche: 'P1', niveau: 1 }, ['P1'], 4), {
+    front: 3,
+    frontIncertain: true,
+  });
+
+  // Long plateau where avant was delayed beyond the search window.
+  const plateau = Uint8Array.from([0, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
+  assert.deepEqual(placerFront(plateau, { broche: 'P1', niveau: 1 }, ['P1'], 8), {
+    front: 1,
+    frontIncertain: false,
+  });
 });
 
 // --- Lines lost on the way ---------------------------------------------------------------------

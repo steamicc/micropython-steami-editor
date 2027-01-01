@@ -6,10 +6,12 @@ import { creerLecture } from './lecture.mjs';
 import {
   ATTENTE_FRONT_S,
   BROCHES_PORT_A,
+  delaiAcquisitionMs,
   ECHANTILLONS,
   ECHANTILLONS_DEFAUT,
   FREQUENCES,
   FREQUENCE_DEFAUT,
+  MARGE_ACQUISITION_MS,
   SCRIPT_LIBERATION,
   scriptCapture,
   scriptRenvoi,
@@ -145,9 +147,11 @@ test('the finally clears EN before resetting the DMA channel', () => {
 // --- Run by a real MicroPython, without its machine code ---------------------------------------
 // The registers move the time: `pas` samples for each read of the pins or of the count of the DMA,
 // and 3 for each access of Python. The level of P1 is that of `niveaux`: [from this sample, level].
-const FAUX = ({ niveaux, pas, limite }) => `def _faux():
+const FAUX = ({ niveaux, pas, limite, figerApres = null, erreurDmaApres = null }) => `def _faux():
     import builtins, sys, time
     niveaux = ${JSON.stringify(niveaux)}
+    figer = ${figerApres === null ? 'None' : figerApres}
+    erreur_dma = ${erreurDmaApres === null ? 'None' : erreurDmaApres}
     TIM1, DMA, CANAL = 0x40012C00, 0x40020400, 0x40020480
     r = {}
     class etat:
@@ -165,6 +169,12 @@ const FAUX = ({ niveaux, pas, limite }) => `def _faux():
         if not (r.get(TIM1, 0) & 1 and r.get(CANAL, 0) & 1):
             return
         etat.t += d
+        if erreur_dma is not None and etat.t >= erreur_dma:
+            r[DMA] = r.get(DMA, 0) | 0x08000000
+            r[CANAL] = r.get(CANAL, 0) & ~1
+            return
+        if figer is not None and etat.t >= figer:
+            return
         while etat.pris <= etat.t:
             if not etat.reste:
                 return                        # one-shot: over
@@ -238,8 +248,11 @@ async function essayer({
   limite = 0.001,
   declenchement = null,
   echantillons = 2000,
+  frequence = 1000000,
+  figerApres = null,
+  erreurDmaApres = null,
 }) {
-  const reglages = { ...base, frequence: 1000000, echantillons, declenchement };
+  const reglages = { ...base, frequence, echantillons, declenchement };
   const carte = await ouvrirCarteReelle();
   const repl = carte.brancher();
   const jouer = async (code) => {
@@ -250,7 +263,7 @@ async function essayer({
     assert.equal(erreur, null);
     return sortie;
   };
-  await jouer(FAUX({ niveaux, pas, limite }));
+  await jouer(FAUX({ niveaux, pas, limite, figerApres, erreurDmaApres }));
   const nomsAvant = carte.noms();
   // Plain Python reads bytes where viper reads 16 bits.
   const script = sansCodeMachine(scriptCapture(reglages)).replace(
@@ -375,4 +388,62 @@ test('run: after a capture without an edge, the release has nothing to do', asyn
   });
   await jouer(SCRIPT_LIBERATION);
   assert.deepEqual(noms(), nomsAvant);
+});
+
+test('delaiAcquisitionMs scales with sample count and frequency', () => {
+  assert.equal(delaiAcquisitionMs(2000, 1000000), 2 + MARGE_ACQUISITION_MS);
+  assert.equal(delaiAcquisitionMs(20000, 1000), 20000 + MARGE_ACQUISITION_MS);
+});
+
+test('run: a DMA that freezes after the trigger ends with LA:DMA_FIGE and stops TIM1/DMA2', async () => {
+  // Edge at sample 50; DMA freezes at sample 60 while the clock keeps running (1 ms per sample).
+  const { sortie } = await essayer({
+    niveaux: [
+      [0, 1],
+      [50, 0],
+    ],
+    limite: 1,
+    figerApres: 60,
+    declenchement: PASSE_A_0,
+  });
+  assert.equal(sortie.trim(), 'LA:DMA_FIGE');
+});
+
+test('run: a DMA that freezes without a trigger also ends with LA:DMA_FIGE', async () => {
+  const { sortie } = await essayer({
+    niveaux: [[0, 1]],
+    limite: 1,
+    figerApres: 20,
+    declenchement: null,
+  });
+  assert.equal(sortie.trim(), 'LA:DMA_FIGE');
+});
+
+test('run: a DMA transfer error (TEIF / EN cleared) during post-edge wait reports LA:ERREUR_DMA', async () => {
+  const { sortie } = await essayer({
+    niveaux: [
+      [0, 1],
+      [50, 0],
+    ],
+    limite: 0.001,
+    erreurDmaApres: 60,
+    declenchement: PASSE_A_0,
+  });
+  assert.match(sortie.trim(), /^LA:ERREUR_DMA 8$/);
+});
+
+test('run: a slow valid capture (1 kHz, 20000 samples = 20 s) is not cut short after 10 s', async () => {
+  // At 1 kHz, 1 sample = 1 ms (limite = 1). Edge at sample 2000 -> 18 000 samples after = 18 s > 10 s.
+  const { lire } = await essayer({
+    niveaux: [
+      [0, 1],
+      [2000, 0],
+    ],
+    frequence: 1000,
+    echantillons: 20000,
+    pas: 20,
+    limite: 1,
+    declenchement: PASSE_A_0,
+  });
+  assert.equal(lire().echantillons.length, 20000);
 });
