@@ -27,6 +27,8 @@ import {
   statutBandeau,
 } from './carte/situation.mjs';
 import { projetDepuisCarte } from './carte/fichiersCarte.mjs';
+import { repriseEnvoi } from './carte/envoi.mjs';
+import { lireArchiveCarte } from './carte/sauvegarde.mjs';
 import { URLS, useCarte } from './carte/useCarte.js';
 import { DialoguesFichiers } from './code/DialoguesFichiers.jsx';
 import { Editeur } from './code/Editeur.jsx';
@@ -298,8 +300,10 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   // The question goes with the file or the board: the next board could be another
   // one, with a file of that name too.
   if (
-    dialogue?.type === 'suppressionCarte' &&
-    !etatSession.flash?.liste.some((f) => f.nom === dialogue.nom)
+    (dialogue?.type === 'suppressionCarte' &&
+      !etatSession.flash?.liste.some((f) => f.nom === dialogue.nom)) ||
+    (dialogue?.type === 'restaurationCarte' &&
+      (!etatCarte.connectee || surCarte.numeroSerie !== dialogue.numeroSerie))
   ) {
     setDialogue(null);
     // The title of the section takes the focus first; its panel may be hidden.
@@ -526,8 +530,9 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   function fermerDialogue(reussi) {
     const type = dialogue?.type;
     setDialogue(null);
-    if (reussi !== true || type === 'suppressionCarte') miseEnPage.donnerFocus('perdu');
-    else rendreFocus(type === 'suppression' ? 'onglet' : 'editeur');
+    if (reussi !== true || type === 'suppressionCarte' || type === 'restaurationCarte') {
+      miseEnPage.donnerFocus('perdu');
+    } else rendreFocus(type === 'suppression' ? 'onglet' : 'editeur');
   }
 
   function voirLigne(cible) {
@@ -599,6 +604,29 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     setAvis({ texte: TEXTES.carteTelechargement(nom) });
   }
 
+  async function choisirRestauration(fichier) {
+    const serieChoisie = surCarte.numeroSerieActuel();
+    if (!serieChoisie) {
+      setAvis({ texte: TEXTES.actionPerdue, erreur: true });
+      return;
+    }
+    try {
+      const lu = lireArchiveCarte(new Uint8Array(await fichier.arrayBuffer()));
+      // Check live board identity again after async file reading: another board
+      // may have been plugged in meanwhile.
+      if (surCarte.numeroSerieActuel() !== serieChoisie) {
+        setAvis({ texte: TEXTES.actionPerdue, erreur: true });
+        return;
+      }
+      setDialogue({ type: 'restaurationCarte', numeroSerie: serieChoisie, ...lu });
+    } catch (e) {
+      setAvis({
+        texte: e instanceof Error ? e.message : TEXTES.fichierIllisible,
+        erreur: true,
+      });
+    }
+  }
+
   async function toutTelecharger() {
     const lu = await liaison.fichiers.toutLire();
     if (!lu) return;
@@ -608,8 +636,13 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
       telechargerOctets({ nom, octets: lu.zip, type: 'application/zip' });
       phrases.push(TEXTES.carteTelechargement(nom));
     } else if (!lu.ignores.length) phrases.push(TEXTES.copieVide);
+    if (lu.horsLimites) phrases.push(TEXTES.copieHorsLimites);
     if (lu.ignores.length) phrases.push(TEXTES.copieIgnores(lu.ignores));
-    setAvis({ texte: phrases.join(' '), persistant: lu.ignores.length > 0 });
+    setAvis({
+      texte: phrases.join(' '),
+      erreur: Boolean(lu.horsLimites),
+      persistant: lu.ignores.length > 0 || Boolean(lu.horsLimites),
+    });
   }
 
   // What the step by step shows is about main.py as it was launched: a change of it is not
@@ -821,11 +854,22 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
       ? (exempleSurCarte && 'carte') || (exempleSimule && 'simulateur')
       : (exempleSimule && 'simulateur') || (exempleSurCarte && 'carte'));
 
+  const reprise = boutons.envoyer
+    ? repriseEnvoi(etatSession.envoiInterrompu, {
+        projet,
+        numeroSerie: surCarte.numeroSerie,
+        connectee: etatCarte.connectee,
+      })
+    : null;
+
   const messagesCarte = (premier = null) => (
     <MessagesCarte
       etatCarte={etatCarte}
       etatSession={etatSession}
       choisirCarte={simule}
+      repriseEnvoi={reprise}
+      onReprendreEnvoi={projet ? () => surCarte.envoyerProjet(projet) : null}
+      onIgnorerReprise={surCarte.ignorerReprise}
       onMontrer={{
         fichiers:
           visibles.gauche && prefs.ongletGauche === 'fichiers'
@@ -941,6 +985,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                       onOuvrir={ouvrirDeLaCarte}
                       onTelecharger={telechargerDeLaCarte}
                       onToutTelecharger={toutTelecharger}
+                      onRestaurer={choisirRestauration}
                       onSupprimer={(nom) => setDialogue({ type: 'suppressionCarte', nom })}
                     />
                   )}
@@ -1123,6 +1168,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
         onRenommer={renommer}
         onSupprimer={supprimer}
         onSupprimerDeLaCarte={liaison.fichiers.supprimer}
+        onRestaurerSurLaCarte={liaison.fichiers.restaurer}
         onFermer={fermerDialogue}
       />
       <Encart encart={etatSession.encart} repl={liaison.repl} onRepondre={liaison.repondre} />

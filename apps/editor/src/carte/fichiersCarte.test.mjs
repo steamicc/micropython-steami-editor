@@ -6,11 +6,12 @@ import {
   listerCarte,
   lireDeLaCarte,
   projetDepuisCarte,
+  restaurerCarte,
   supprimerDeLaCarte,
   tailleLisible,
   toutLire,
 } from './fichiersCarte.mjs';
-import { visibles } from './sauvegarde.mjs';
+import { lireArchiveCarte, visibles } from './sauvegarde.mjs';
 import { differee, jusqua, preparerCarte } from './fauxFlash.mjs';
 import { arreterEssai, signalerPerte } from './essai.mjs';
 import { etatBoutons, peutArreterEssai } from './situation.mjs';
@@ -316,4 +317,47 @@ test('the files put back are told once, until the next action', async () => {
   assert.deepEqual(session.etat.remis, ['essai.py', 'b.py']);
   await listerCarte(dependances);
   assert.deepEqual(session.etat.remis ?? [], []);
+});
+
+test('recursive backup -> erase -> verifiable restore puts root files and lib/ back on /flash', async () => {
+  const { dependances, repl, session } = preparerCarte({
+    fichiers: { 'main.py': 'print("°")', 'donnees/releves.csv': '1;2' },
+    lib: { 'jacdac.mpy': Uint8Array.of(0x4d, 0x06) },
+  });
+  const { zip, ignores } = await toutLire(dependances);
+  assert.deepEqual(ignores, []);
+  const { fichiers } = lireArchiveCarte(zip);
+  assert.deepEqual(fichiers.map((f) => f.nom).sort(), [
+    'donnees/releves.csv',
+    'lib/jacdac.mpy',
+    'main.py',
+  ]);
+
+  // Simulate a destructive firmware install erasing /flash.
+  repl.vider();
+  await listerCarte(dependances);
+  assert.deepEqual(session.etat.flash.liste, []);
+
+  // Restore the backup and verify every file came back.
+  await restaurerCarte(fichiers, dependances);
+  assert.equal(session.etat.erreur, null);
+  assert.equal(session.etat.message, TEXTES.carteRestauree(3));
+  assert.equal(repl.flash.get('main.py'), 'print("°")');
+  assert.deepEqual(repl.bibliotheques.get('jacdac.mpy'), Uint8Array.of(0x4d, 0x06));
+  assert.deepEqual(
+    await repl.lireFichier('/flash/donnees/releves.csv'),
+    new TextEncoder().encode('1;2'),
+  );
+  assert.equal(session.etat.flash.aJour, true);
+});
+
+test('restaurerCarte refuses to write when another board serial number is connected', async () => {
+  const { carte, dependances, repl, session } = preparerCarte({ fichiers: {} });
+  carte.numeroSerie = 'CARTE-2';
+  await restaurerCarte([{ nom: 'main.py', octets: octets('print(1)') }], dependances, {
+    numeroSerie: 'CARTE-1',
+  });
+  assert.equal(session.etat.erreur, TEXTES.actionPerdue);
+  assert.deepEqual(repl.journal, []);
+  assert.equal(repl.flash.has('main.py'), false);
 });

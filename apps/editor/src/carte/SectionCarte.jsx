@@ -75,9 +75,11 @@ export function SectionCarte({
   onOuvrir,
   onTelecharger,
   onToutTelecharger,
+  onRestaurer,
   onSupprimer,
 }) {
   const titre = useRef(null);
+  const champRestauration = useRef(null);
   const idNote = useId();
   let note = null;
   if (programme) {
@@ -135,27 +137,54 @@ export function SectionCarte({
       )}
       {flash?.liste.length === 0 && <p className="fichier-carte-note">{TEXTES.carteVide}</p>}
       {flash?.liste.length > 0 && (
-        <>
-          <ul className="fichiers-liste">
-            {flash.liste.map((fichier) => (
-              <Ligne
-                key={fichier.nom}
-                fichier={fichier}
+        <ul className="fichiers-liste">
+          {flash.liste.map((fichier) => (
+            <Ligne
+              key={fichier.nom}
+              fichier={fichier}
+              inactif={!possible}
+              onOuvrir={onOuvrir}
+              onTelecharger={onTelecharger}
+              onSupprimer={onSupprimer}
+            />
+          ))}
+        </ul>
+      )}
+      {flash && (
+        <div className="dialogue-actions">
+          {flash.liste.length > 0 && (
+            <BoutonCarte
+              className="bouton-bordure bouton-petit"
+              inactif={!possible}
+              onClick={onToutTelecharger}
+            >
+              {TEXTES.carteTelechargerTout}
+            </BoutonCarte>
+          )}
+          {onRestaurer && (
+            <>
+              <BoutonCarte
+                className="bouton-bordure bouton-petit"
                 inactif={!possible}
-                onOuvrir={onOuvrir}
-                onTelecharger={onTelecharger}
-                onSupprimer={onSupprimer}
+                onClick={() => champRestauration.current?.click()}
+              >
+                {TEXTES.carteRestaurer}
+              </BoutonCarte>
+              <input
+                ref={champRestauration}
+                type="file"
+                accept=".zip"
+                hidden
+                aria-label={TEXTES.carteRestaurer}
+                onChange={(e) => {
+                  const fichier = e.target.files?.[0];
+                  e.target.value = '';
+                  if (fichier) onRestaurer(fichier);
+                }}
               />
-            ))}
-          </ul>
-          <BoutonCarte
-            className="bouton-bordure bouton-petit"
-            inactif={!possible}
-            onClick={onToutTelecharger}
-          >
-            {TEXTES.carteTelechargerTout}
-          </BoutonCarte>
-        </>
+            </>
+          )}
+        </div>
       )}
     </section>
   );

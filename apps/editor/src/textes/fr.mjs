@@ -172,6 +172,16 @@ export const TEXTES = {
   resetFini: 'La carte a redémarré (bouton Reset), et aucun programme n’y tourne plus.',
   envoiDeconnecte:
     'Carte déconnectée : la console ne suit plus le programme, qui ne continue que si la carte a une batterie. Enregistré sur la carte, il démarre avec elle.',
+  reprendreEnvoi: 'Reprendre l’envoi',
+  envoiReprise: ({ envoyes, restants, enCours }) =>
+    [
+      'Envoi interrompu sur cette carte.',
+      envoyes.length ? `Déjà écrits : ${envoyes.join(', ')}.` : '',
+      enCours ? `Interrompu pendant : ${enCours}.` : '',
+      restants.length ? `Restants : ${restants.join(', ')}.` : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
   // restants: names not sent; the first may be the one that was refused.
   // enCours: the file being copied when the board left. Its copy is atomic
   // (temporary file, then renamed), but the board may have finished it just
@@ -266,6 +276,30 @@ export const TEXTES = {
   carteDossier: 'dossier',
   carteNomRefuse: 'Nom non pris en charge par l’éditeur (espace, accent…)',
   carteTelechargerTout: 'Tout télécharger',
+  carteRestaurer: 'Restaurer une copie…',
+  carteRestaurationTitre: 'Restaurer des fichiers sur la carte',
+  carteRestaurationConfirmer: (noms, ignores) => {
+    const base =
+      noms.length === 1
+        ? `Restaurer ${noms[0]} sur /flash ? Les fichiers existants portant le même nom seront remplacés.`
+        : `Restaurer ${noms.length} fichiers sur /flash (${noms.slice(0, 6).join(', ')}${noms.length > 6 ? '…' : ''}) ? Les fichiers existants portant le même nom seront remplacés.`;
+    return ignores.length ? `${base} Ignorés : ${ignores.join(', ')}.` : base;
+  },
+  carteRestaurationBouton: 'Restaurer',
+  carteRestaurationEnCours: (nom, rang, total) => `Restauration de ${nom} (${rang}/${total})…`,
+  carteRestaurationVerification: 'Vérification des fichiers restaurés…',
+  carteRestauree: (n) =>
+    n === 1
+      ? '1 fichier restauré et vérifié sur la carte.'
+      : `${n} fichiers restaurés et vérifiés sur la carte.`,
+  carteRestaurationIncomplete: (manquants) =>
+    `Restauration incomplète : la vérification n’a pas retrouvé ${manquants.join(', ')} sur la carte. Réessayer.`,
+  carteRestaurationVide:
+    'Cette archive ne contient aucun fichier utilisable à restaurer sur la carte.',
+  carteRestaurationTropGrosse: 'Cette archive de sauvegarde est trop volumineuse (plus de 2 Mo).',
+  carteRestaurationTropDeFichiers: 'Cette archive contient trop de fichiers (plus de 200).',
+  copieHorsLimites:
+    'Attention : la carte dépasse les limites de sauvegarde/restauration (200 fichiers ou 2 Mo au plus) ; certains fichiers n’ont pas été inclus dans l’archive.',
   carteTelechargement: (nom) => `Téléchargement de ${nom} lancé.`,
   carteSuppression: (nom) => `Suppression de ${nom}…`,
   carteSupprime: (nom) => `${nom} a été supprimé de la carte.`,

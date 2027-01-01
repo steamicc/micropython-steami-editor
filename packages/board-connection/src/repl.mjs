@@ -335,15 +335,20 @@ finally:
     del _ecrire
 `;
 
-// Dans codePreparation, pour un fichier de /flash/lib : ce dossier, et celui de
-// son paquet s'il en a un (un seul niveau).
-function dossiersACreer(cible) {
+// Dans codePreparation : par défaut, seuls /flash/lib et le dossier d'un paquet
+// (un seul niveau) sont créés automatiquement ; avec creerDossiers: true (restauration
+// d'une sauvegarde), tous les dossiers parents sous /flash sont créés.
+function dossiersACreer(cible, { creerDossiers = false } = {}) {
+  if (creerDossiers) {
+    const parties = cible.slice('/flash/'.length).split('/').slice(0, -1);
+    return parties.map((_, i) => `/flash/${parties.slice(0, i + 1).join('/')}`);
+  }
   if (!cible.startsWith(`${DOSSIER_LIB}/`)) return [];
   const parties = cible.slice(DOSSIER_LIB.length + 1).split('/');
   return parties.length === 2 ? [DOSSIER_LIB, `${DOSSIER_LIB}/${parties[0]}`] : [DOSSIER_LIB];
 }
-const codeCreation = (cible) =>
-  dossiersACreer(cible)
+const codeCreation = (cible, options) =>
+  dossiersACreer(cible, options)
     .map((d) => `    if not existe('${d}'):\n        os.mkdir('${d}')\n`)
     .join('');
 
@@ -355,9 +360,8 @@ const codeCreation = (cible) =>
 // (« chemin.steami-bak » sans « chemin » : on le remet), retire un « chemin.steami-bak »
 // périmé (« chemin » est alors complet) et un « chemin.steami-tmp » interrompu.
 // Un dossier qui porte ce nom n'est jamais renommé : OSError 21 (EISDIR), rien ne change.
-// Pour un fichier de /flash/lib, crée d'abord ce dossier s'il manque, et celui de
-// son paquet.
-const codePreparation = (cible) => `def _preparer():
+// Pour un fichier de /flash/lib (ou avec creerDossiers), crée d'abord les dossiers parents.
+const codePreparation = (cible, options) => `def _preparer():
     import os
     def existe(p):
         try:
@@ -367,7 +371,7 @@ const codePreparation = (cible) => `def _preparer():
             return False
     if existe('${cible}') and os.stat('${cible}')[0] & 0x4000:
         raise OSError(21)
-${codeCreation(cible)}    if existe('${cible}.steami-bak'):
+${codeCreation(cible, options)}    if existe('${cible}.steami-bak'):
         if existe('${cible}'):
             os.remove('${cible}.steami-bak')
         else:
@@ -1133,7 +1137,7 @@ export function creerRepl({
   // libre() : false si une autre action a pris la carte (vérification de la pile
   // radio, flash). Vérifié avant chaque commande : plus rien n'est envoyé, pas
   // même le nettoyage, et l'écriture lève ArretDemande.
-  function ecrireFichier(chemin, contenu, { libre = () => true } = {}) {
+  function ecrireFichier(chemin, contenu, { libre = () => true, creerDossiers = false } = {}) {
     try {
       verifierChemin(chemin, { fichier: true });
     } catch (err) {
@@ -1143,7 +1147,7 @@ export function creerRepl({
     const donnees = octetsDeContenu(contenu);
     const options = {
       plein: dire('flash-pleine'),
-      refusPlein: chemin.startsWith(`${DOSSIER_LIB}/`),
+      refusPlein: chemin.startsWith(`${DOSSIER_LIB}/`) || creerDossiers,
     };
     return enFile(async (op) => {
       const etape = (code) => {
@@ -1156,7 +1160,7 @@ export function creerRepl({
       try {
         if (!libre()) throw new ArretDemande();
         await entrerBrut(op);
-        await etape(codePreparation(chemin));
+        await etape(codePreparation(chemin, { creerDossiers }));
         let i = 0;
         do {
           verifierArret(op);

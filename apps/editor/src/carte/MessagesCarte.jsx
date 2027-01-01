@@ -18,7 +18,16 @@ const TEXTES_REPRISE = {
 // first (no WebUSB). choisirCarte: « Essayer » is for the simulator.
 // onMontrer: { fichiers, carte }, the functions that show the buttons named by a
 // message; fichiers is null while they are in view.
-export function MessagesCarte({ etatCarte, etatSession, choisirCarte, onMontrer, children }) {
+export function MessagesCarte({
+  etatCarte,
+  etatSession,
+  choisirCarte,
+  onMontrer,
+  repriseEnvoi = null,
+  onReprendreEnvoi = null,
+  onIgnorerReprise = null,
+  children,
+}) {
   const { tache } = etatSession;
   const { erreur, erreurCarte, progression, ...phrases } = phrasesDeLaCarte({
     etatCarte,
@@ -77,6 +86,27 @@ export function MessagesCarte({ etatCarte, etatSession, choisirCarte, onMontrer,
           <p className="message-carte">{TEXTES.envoiPrincipalConserve}</p>
         )}
         {tache?.dejaSurCarte && <p className="message-carte">{TEXTES.envoiDejaSurCarte}</p>}
+        {repriseEnvoi && onReprendreEnvoi && (
+          <p className="message-carte message-carte-avertissement message-carte-fermable">
+            <span>{TEXTES.envoiReprise(repriseEnvoi)}</span>
+            <button
+              type="button"
+              className="bouton bouton-principal bouton-petit"
+              onClick={onReprendreEnvoi}
+            >
+              {TEXTES.reprendreEnvoi}
+            </button>
+            {onIgnorerReprise && (
+              <button
+                type="button"
+                className="bouton bouton-bordure bouton-petit"
+                onClick={onIgnorerReprise}
+              >
+                {TEXTES.fermerMessage}
+              </button>
+            )}
+          </p>
+        )}
         {erreur && <p className="message-carte message-carte-erreur">{erreur}</p>}
         {boucle && (
           <p className="message-carte message-carte-erreur">

@@ -1,14 +1,18 @@
 // Copy of the files of the board before MicroPython is installed: the install
 // erases the whole flash of the board, /flash included. Everything goes through
 // the REPL of the board connection package (listerFichiers, lireFichier).
-import { zipSync } from 'fflate';
+import { unzipSync, zipSync } from 'fflate';
 import { ArretDemande, ErreurDelai } from '@steamicc/board-connection/repl';
 import { TEXTES } from '../textes/fr.mjs';
 
-// Names that lireFichier accepts at the root of /flash: simple names, without
+// Names that lireFichier accepts under /flash: simple segments, without
 // the working files of ecrireFichier (*.steami-tmp, *.steami-bak).
 const NOM_LISIBLE = /^[A-Za-z0-9_.-]+$/;
 const RESERVES = ['.steami-tmp', '.steami-bak'];
+const PARASITE = /^__MACOSX\//;
+export const PROFONDEUR_MAX = 8;
+export const NB_MAX_RESTAURATION = 200;
+export const TAILLE_MAX_RESTAURATION = 2 * 1024 * 1024; // unpacked bytes
 
 // A working file of ecrireFichier? FAT ignores the case.
 export const estDeTravail = (nom) =>
@@ -28,6 +32,17 @@ export const visibles = (liste) =>
 
 export function lisible(nom) {
   return NOM_LISIBLE.test(nom) && nom !== '.' && nom !== '..' && !estDeTravail(nom);
+}
+
+// A relative path under /flash (e.g. 'main.py', 'lib/wsen_pads/device.mpy'):
+// every segment must be readable by the REPL, and nesting stays bounded.
+export function lisibleChemin(chemin) {
+  if (typeof chemin !== 'string' || !chemin || chemin.startsWith('/') || chemin.endsWith('/')) {
+    return false;
+  }
+  const segments = chemin.split('/');
+  if (segments.length > PROFONDEUR_MAX) return false;
+  return segments.every((s) => lisible(s));
 }
 
 // Puts /flash back in order after a write cut short (board unplugged), as
@@ -114,30 +129,164 @@ export async function listerFlash(repl) {
   return repl.listerFichiers('/flash');
 }
 
-// Reads the files at the root of /flash. Returns { fichiers: [{ nom, octets }],
-// ignores: [names] }: folders and names the REPL refuses (spaces, accents) are
-// left out and named, so that the student knows what the copy lacks.
-// surEtape(name) is called before each file: a full flash takes a while to read.
+function octetsEgaux(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+// Reads all readable files of /flash recursively (including /flash/lib and any
+// nested folder up to PROFONDEUR_MAX), enforcing the same file count and byte
+// limits as lireArchiveCarte so every produced backup can be restored.
+// Returns { fichiers: [{ nom, octets }], ignores: [relative paths], horsLimites }.
+// surEtape(path) is called before each file: a full flash takes a while to read.
 // signal (AbortSignal): rejects with its reason, without reading the next file.
 export async function lireFichiersCarte(repl, { surEtape = () => {}, signal } = {}) {
   const fichiers = [];
   const ignores = [];
-  for (const { nom, dossier } of visibles(await listerFlash(repl))) {
-    if (dossier || !lisible(nom)) {
-      ignores.push(nom);
-      continue;
-    }
+  let totalOctets = 0;
+  let horsLimites = false;
+
+  async function parcourir(prefixe, profondeur) {
     signal?.throwIfAborted();
-    surEtape(nom);
-    fichiers.push({ nom, octets: await repl.lireFichier(`/flash/${nom}`) });
+    const liste =
+      prefixe === '' ? await listerFlash(repl) : await repl.listerFichiers(`/flash/${prefixe}`);
+    for (const { nom, dossier } of visibles(liste)) {
+      const relatif = prefixe ? `${prefixe}/${nom}` : nom;
+      if (!lisible(nom)) {
+        ignores.push(relatif);
+        continue;
+      }
+      if (dossier) {
+        if (profondeur >= PROFONDEUR_MAX) {
+          ignores.push(relatif);
+          continue;
+        }
+        await parcourir(relatif, profondeur + 1);
+        continue;
+      }
+      if (fichiers.length >= NB_MAX_RESTAURATION) {
+        ignores.push(relatif);
+        horsLimites = true;
+        continue;
+      }
+      signal?.throwIfAborted();
+      surEtape(relatif);
+      const octets = await repl.lireFichier(`/flash/${relatif}`);
+      if (totalOctets + octets.length > TAILLE_MAX_RESTAURATION) {
+        ignores.push(relatif);
+        horsLimites = true;
+        continue;
+      }
+      totalOctets += octets.length;
+      fichiers.push({ nom: relatif, octets });
+    }
   }
+
+  await parcourir('', 1);
   signal?.throwIfAborted();
-  return { fichiers, ignores };
+  return { fichiers, ignores, horsLimites };
 }
 
-// The files as a .zip, one entry per file.
+// The files as a .zip, one entry per file (relative path under /flash).
 export function zipFichiersCarte(fichiers) {
   const entrees = {};
   for (const { nom, octets } of fichiers) entrees[nom] = octets;
   return zipSync(entrees);
+}
+
+// Reads a board backup .zip (produced by zipFichiersCarte): returns
+// { fichiers: [{ nom, octets }], ignores: [names] }. Throws Error with a
+// French message when the archive is unreadable, too large or holds nothing usable.
+export function lireArchiveCarte(octets) {
+  if (octets.length > 2 * TAILLE_MAX_RESTAURATION) {
+    throw new Error(TEXTES.carteRestaurationTropGrosse);
+  }
+  let entrees = 0;
+  let declare = 0;
+  const ignores = [];
+  let contenus;
+  try {
+    unzipSync(octets, {
+      filter(f) {
+        if (f.name.endsWith('/')) return false;
+        entrees += 1;
+        declare += f.originalSize;
+        if (entrees > NB_MAX_RESTAURATION) throw new Error(TEXTES.carteRestaurationTropDeFichiers);
+        if (declare > TAILLE_MAX_RESTAURATION) throw new Error(TEXTES.carteRestaurationTropGrosse);
+        return false;
+      },
+    });
+    contenus = unzipSync(octets, {
+      filter(f) {
+        if (f.name.endsWith('/')) return false;
+        if (PARASITE.test(f.name)) return false;
+        if (lisibleChemin(f.name)) return true;
+        ignores.push(f.name);
+        return false;
+      },
+    });
+  } catch (e) {
+    if (
+      e instanceof Error &&
+      (e.message === TEXTES.carteRestaurationTropGrosse ||
+        e.message === TEXTES.carteRestaurationTropDeFichiers)
+    ) {
+      throw e;
+    }
+    throw new Error(TEXTES.fichierIllisible);
+  }
+  const total = Object.values(contenus).reduce((n, o) => n + o.length, 0);
+  if (total > TAILLE_MAX_RESTAURATION) throw new Error(TEXTES.carteRestaurationTropGrosse);
+  const fichiers = [];
+  const vus = new Set();
+  for (const [nom, donnees] of Object.entries(contenus)) {
+    const cle = nom.toLowerCase();
+    if (vus.has(cle)) {
+      ignores.push(nom);
+      continue;
+    }
+    vus.add(cle);
+    fichiers.push({ nom, octets: donnees });
+  }
+  if (fichiers.length === 0) throw new Error(TEXTES.carteRestaurationVide);
+  return { fichiers, ignores };
+}
+
+// Restores a backup onto /flash in two explicit phases:
+// 1. ecrire: writes every file (creating parent folders under /flash);
+// 2. verifier: reads every written file back from /flash and compares its bytes
+//    with the expected content.
+export async function restaurerFichiersCarte(
+  repl,
+  fichiers,
+  { surEtape = () => {}, continuer = () => true, signal } = {},
+) {
+  const ecrits = [];
+  for (let i = 0; i < fichiers.length; i += 1) {
+    const { nom, octets } = fichiers[i];
+    if (!continuer()) throw new ArretDemande();
+    signal?.throwIfAborted();
+    surEtape({ phase: 'ecrire', nom, rang: i + 1, total: fichiers.length });
+    await repl.ecrireFichier(`/flash/${nom}`, octets, { creerDossiers: true });
+    ecrits.push({ nom, octets });
+  }
+  const restaures = [];
+  const manquants = [];
+  for (let i = 0; i < ecrits.length; i += 1) {
+    const { nom, octets } = ecrits[i];
+    if (!continuer()) throw new ArretDemande();
+    signal?.throwIfAborted();
+    surEtape({ phase: 'verifier', nom, rang: i + 1, total: ecrits.length });
+    try {
+      const lu = await repl.lireFichier(`/flash/${nom}`);
+      if (octetsEgaux(lu, octets)) restaures.push(nom);
+      else manquants.push(nom);
+    } catch {
+      manquants.push(nom);
+    }
+  }
+  return { restaures, manquants };
 }

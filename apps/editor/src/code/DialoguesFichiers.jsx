@@ -13,6 +13,7 @@ export function DialoguesFichiers({
   onRenommer,
   onSupprimer,
   onSupprimerDeLaCarte,
+  onRestaurerSurLaCarte,
   onFermer,
 }) {
   switch (dialogue?.type) {
@@ -52,6 +53,21 @@ export function DialoguesFichiers({
           confirmer={TEXTES.supprimer}
           onConfirmer={() => {
             onSupprimerDeLaCarte(dialogue.nom);
+          }}
+          onFermer={onFermer}
+        />
+      );
+    case 'restaurationCarte':
+      return (
+        <DialogueConfirmation
+          titre={TEXTES.carteRestaurationTitre}
+          message={TEXTES.carteRestaurationConfirmer(
+            dialogue.fichiers.map((f) => f.nom),
+            dialogue.ignores,
+          )}
+          confirmer={TEXTES.carteRestaurationBouton}
+          onConfirmer={() => {
+            onRestaurerSurLaCarte(dialogue.fichiers, { numeroSerie: dialogue.numeroSerie });
           }}
           onFermer={onFermer}
         />

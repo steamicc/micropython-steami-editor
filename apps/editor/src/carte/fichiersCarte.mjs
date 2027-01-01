@@ -6,6 +6,7 @@ import {
   lireFichiersCarte,
   listerFlash,
   reparer,
+  restaurerFichiersCarte,
   visibles,
   zipFichiersCarte,
 } from './sauvegarde.mjs';
@@ -75,26 +76,71 @@ export async function lireDeLaCarte(nom, dependances) {
   return valeur;
 }
 
-// { zip, ignores } (see lireFichiersCarte), or null. zip: null without a file.
+// { zip, ignores, horsLimites } (see lireFichiersCarte), or null. zip: null without a file.
 export async function toutLire(dependances) {
   const { valeur } = await lancerTache(
     {
       type: 'lecture',
       async travail({ repl, dire, continuer }) {
         dire(TEXTES.copiePreparation);
-        const { fichiers, ignores } = await lireFichiersCarte(repl, {
+        const { fichiers, ignores, horsLimites } = await lireFichiersCarte(repl, {
           surEtape(nom) {
             if (!continuer()) throw new ArretDemande();
             dire(TEXTES.copieEnCours(nom));
           },
         });
         if (!continuer()) throw new ArretDemande();
-        return { valeur: { zip: fichiers.length ? zipFichiersCarte(fichiers) : null, ignores } };
+        return {
+          valeur: {
+            zip: fichiers.length ? zipFichiersCarte(fichiers) : null,
+            ignores,
+            horsLimites,
+          },
+        };
       },
     },
     dependances,
   );
   return valeur;
+}
+
+export function restaurerCarte(fichiers, dependances, { numeroSerie = null } = {}) {
+  return lancerTache(
+    {
+      type: 'restauration',
+      numeroSerie,
+      async travail(outils) {
+        const { repl, dire, continuer } = outils;
+        if (numeroSerie !== null && dependances.carte.numeroSerie !== numeroSerie) {
+          return { erreur: TEXTES.actionPerdue };
+        }
+        let resultat = null;
+        let erreur = null;
+        try {
+          resultat = await restaurerFichiersCarte(repl, fichiers, {
+            continuer,
+            surEtape({ phase, nom, rang, total }) {
+              if (phase === 'verifier') dire(TEXTES.carteRestaurationVerification);
+              else dire(TEXTES.carteRestaurationEnCours(nom, rang, total));
+            },
+          });
+        } catch (err) {
+          if (err instanceof ArretDemande) {
+            await relireListe(outils);
+            return { message: TEXTES.actionAnnulee };
+          }
+          erreur = err;
+        }
+        await relireListe(outils, erreur);
+        if (erreur) return { erreur: texteErreur(erreur) };
+        if (resultat.manquants.length > 0) {
+          return { erreur: TEXTES.carteRestaurationIncomplete(resultat.manquants) };
+        }
+        return { message: TEXTES.carteRestauree(resultat.restaures.length) };
+      },
+    },
+    dependances,
+  );
 }
 
 export function supprimerDeLaCarte(nom, dependances) {

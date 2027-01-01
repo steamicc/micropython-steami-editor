@@ -1475,9 +1475,22 @@ test('ecrireFichier : le dossier d’un paquet de /flash/lib est créé s’il m
   assert.equal(disque.texte('lib/wsen_pads/device.mpy'), 'a');
   assert.equal(disque.texte('lib/wsen_pads/const.mpy'), 'b');
   assert.deepEqual([...disque.dossiers].sort(), ['lib', 'lib/wsen_pads']);
-  // Deux niveaux sous /flash/lib : rien n'est créé, l'écriture échoue.
+  // Deux niveaux sous /flash/lib : rien n'est créé par défaut, l'écriture échoue.
   await assert.rejects(repl.ecrireFichier('/flash/lib/a/b/c.mpy', 'x'), ErreurLecteur);
   assert.deepEqual([...disque.dossiers].sort(), ['lib', 'lib/wsen_pads']);
+  // Avec creerDossiers: true (restauration), les dossiers imbriqués sous /flash sont créés.
+  await repl.ecrireFichier('/flash/lib/a/b/c.mpy', 'x', { creerDossiers: true });
+  await repl.ecrireFichier('/flash/donnees/2026/mesures.csv', '1;2', { creerDossiers: true });
+  assert.equal(disque.texte('lib/a/b/c.mpy'), 'x');
+  assert.equal(disque.texte('donnees/2026/mesures.csv'), '1;2');
+  assert.deepEqual([...disque.dossiers].sort(), [
+    'donnees',
+    'donnees/2026',
+    'lib',
+    'lib/a',
+    'lib/a/b',
+    'lib/wsen_pads',
+  ]);
 });
 
 test('estV1ab : réponse de Steami.is_v1ab(), journal coupé puis Steami.end()', async () => {
