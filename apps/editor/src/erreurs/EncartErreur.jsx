@@ -12,6 +12,7 @@ export function EncartErreur({ erreur, onVoir }) {
           <div className="erreur-texte">
             <p className="erreur-titre">{erreur.titre}</p>
             <p>{erreur.conseil}</p>
+            {erreur.fichierModifie && <p>{TEXTES.erreurFichierModifie(erreur.fichierModifie)}</p>}
           </div>
           {erreur.lien && (
             <button

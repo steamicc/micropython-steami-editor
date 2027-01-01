@@ -538,6 +538,9 @@ export const TEXTES = {
     'Au-delà de 8 graphiques ou de 6 courbes par graphique, les valeurs ne sont pas tracées.',
   erreurExplication: 'Explication de l’erreur',
   erreurVoir: (fichier, ligne) => `Voir la ligne ${ligne} de ${fichier}`,
+  erreurFichierModifie: (fichier) =>
+    `Le fichier ${fichier} a changé depuis cette exécution : relancer pour situer l’erreur.`,
+  erreurRelancer: 'Relancer',
   // What a Python error means (explications.mjs). The cause is never sure: what to
   // check, not what is wrong.
   // The sentences of the package, but those that name the project or a button of the editor.

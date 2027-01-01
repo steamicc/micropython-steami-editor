@@ -94,6 +94,7 @@ test('what was sent is kept for the errors of the program, once it is on the boa
   assert.deepEqual(session.etat.lancement, {
     projet: 'p1',
     fichiers: ['a.py'],
+    sources: [{ nom: 'a.py', contenu: '1' }],
     enMemoire: false,
     clavier: false,
     carte: 'A1',

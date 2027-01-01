@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { erreurExpliquee } from './explications.mjs';
-import { creerPrecision, vuDeLErreur } from './precision.mjs';
+import { creerPrecision, recalerLien, recalerLigne, vuDeLErreur } from './precision.mjs';
 
 const FICHIERS = [
   { nom: 'main.py', contenu: "import capteurs\nprint('a'\n" },
@@ -121,4 +121,49 @@ test('vuDeLErreur: the example or the project shown that has the file of the err
   assert.equal(vuDeLErreur(SYNTAXE, [{ id: 'p1', fichiers: [FICHIERS[1]] }]), null);
   assert.equal(vuDeLErreur({ ...SYNTAXE, lien: null }, [projet]), null);
   assert.equal(vuDeLErreur(null, [projet]), null);
+});
+
+test('recalerLigne: exact, shifted after insertion, modified, and disambiguated duplicates', () => {
+  const exec = 'x = 1\nprint(x)\necran2.show()\n';
+  assert.deepEqual(recalerLigne(exec, exec, 3), { etat: 'exacte', ligne: 3 });
+
+  // Adding a comment above shifts ecran2.show() from line 3 to line 4 instead of pointing to print(x).
+  const avecCommentaire = '# commentaire\nx = 1\nprint(x)\necran2.show()\n';
+  assert.deepEqual(recalerLigne(exec, avecCommentaire, 3), { etat: 'decalee', ligne: 4 });
+
+  // Editing the faulty line itself makes the match disappear.
+  assert.deepEqual(recalerLigne(exec, 'x = 1\nprint(x)\necran.show()\n', 3), {
+    etat: 'modifiee',
+    ligne: null,
+  });
+
+  // Two identical calls in distinct functions: context disambiguates reliably.
+  const deuxFonctions = 'def a():\n    ecran2.show()\ndef b():\n    ecran2.show()\n';
+  assert.deepEqual(recalerLigne(deuxFonctions, `# titre\n${deuxFonctions}`, 4), {
+    etat: 'decalee',
+    ligne: 5,
+  });
+
+  // Deleting the faulty copy must never point to an unrelated identical line.
+  assert.deepEqual(recalerLigne(deuxFonctions, 'def a():\n    ecran2.show()\n', 4), {
+    etat: 'ambigue',
+    ligne: null,
+  });
+
+  // Identical duplicates with ambiguous context: refuse to guess.
+  const identiques = 'ecran2.show()\n';
+  assert.deepEqual(recalerLigne(identiques, 'ecran2.show()\necran2.show()\n', 1), {
+    etat: 'ambigue',
+    ligne: null,
+  });
+});
+
+test('recalerLien: aligns a refined syntax line from the executed snapshot onto the edited file', async () => {
+  const b = banc({ faute: FAUTE });
+  const precise = await b.preciser(SYNTAXE);
+  // Executed revision had print('a' on line 2; editor now has a header comment at line 1.
+  const modifies = [{ nom: 'main.py', contenu: `# entete\n${FICHIERS[0].contenu}` }, FICHIERS[1]];
+  assert.deepEqual(recalerLien(precise.lien, FICHIERS, modifies), { etat: 'decalee', ligne: 3 });
+  // Without an executed snapshot (legacy callers), falls back to bounds check.
+  assert.deepEqual(recalerLien(precise.lien, null, modifies), { etat: 'exacte', ligne: 2 });
 });

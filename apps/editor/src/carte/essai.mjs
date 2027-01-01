@@ -216,11 +216,15 @@ export async function essayerProjet(
   const observe = ligne === null ? null : observation.jeton;
   const donnees = projet.fichiers.some((f) => !estPython(f.nom));
   const { bloc, dependances: avec } = avecBibliotheques(projet, dependances);
+  const sources = Object.freeze(
+    projet.fichiers.map(({ nom, contenu }) => Object.freeze({ nom, contenu })),
+  );
   const noterLancement = () =>
     session.retenir({
       lancement: {
         projet: projet.id,
         fichiers: projet.fichiers.map((f) => f.nom),
+        sources,
         enMemoire: true,
         clavier: lisLeClavier(projet.fichiers),
         carte: carte.numeroSerie,

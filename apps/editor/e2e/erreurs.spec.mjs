@@ -185,15 +185,12 @@ test('the file changed since the run: no error, whatever is gone', async ({ page
   );
   await essayer(page);
   await expect(voir(page, 'capteurs.py', 4)).toBeVisible();
-  // The line is gone: the file opens.
+  // The faulty line is gone: the link disappears and the editor proposes to re-run.
   await page.getByRole('tab', { name: 'capteurs.py' }).click();
   await remplir(page, 'SEUIL = 3');
-  await page.getByRole('tab', { name: 'main.py' }).click();
-  await voir(page, 'capteurs.py', 4).click();
-  await expect(page.getByRole('tab', { name: 'capteurs.py' })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
+  await expect(voir(page, 'capteurs.py', 4)).toHaveCount(0);
+  await expect(encart(page)).toContainText(TEXTES.erreurFichierModifie('capteurs.py'));
+  await expect(bouton(page, TEXTES.erreurRelancer)).toBeVisible();
   await expect(ligneRouge(page)).toHaveCount(0);
   // The file is gone: the explanation stays, its button goes.
   await agirFichier(page, 'supprimer', 'capteurs.py');
@@ -202,6 +199,57 @@ test('the file changed since the run: no error, whatever is gone', async ({ page
   await expect(encart(page)).toContainText(T.zero.titre);
   await expect(encart(page).getByRole('button')).toHaveCount(0);
   expect(erreurs).toEqual([]);
+});
+
+test('comment added above an error: « Voir la ligne » shifts to the faulty line, or asks to re-run when ambiguous', async ({
+  page,
+}) => {
+  const code = 'x = 1\nprint(x)\necran2.show()\n';
+  await ouvrir(page, {}, { 'main.py': code });
+  await tracer(page, ['"<stdin>", line 3, in <module>'], "NameError: name 'ecran2' isn't defined");
+  await essayer(page);
+  await expect(voir(page, 'main.py', 3)).toBeVisible();
+
+  // Adding a comment at the top shifts print(x) to line 3 and ecran2.show() to line 4.
+  await remplir(page, `# commentaire\n${code}`);
+  await expect(voir(page, 'main.py', 3)).toHaveCount(0);
+  await expect(voir(page, 'main.py', 4)).toBeVisible();
+  await voir(page, 'main.py', 4).click();
+  await expect(ligneRouge(page)).toHaveText('ecran2.show()');
+
+  // Modifying the faulty line clears the red highlight and proposes to re-run.
+  await remplir(page, '# commentaire\nx = 1\nprint(x)\necran.show()\n');
+  await expect(ligneRouge(page)).toHaveCount(0);
+  await expect(voir(page, 'main.py', 4)).toHaveCount(0);
+  await expect(encart(page)).toContainText(TEXTES.erreurFichierModifie('main.py'));
+  await page.evaluate(() => window.__carte.tracer(''));
+  await bouton(page, TEXTES.erreurRelancer).click();
+  await expect(page.getByText(TEXTES.programmeTermine)).toBeVisible();
+  await expect(encart(page)).toHaveCount(0);
+});
+
+test('detailed syntax explanation uses the executed revision even after editing the file', async ({
+  page,
+}) => {
+  let liberer;
+  const attente = new Promise((resolve) => (liberer = resolve));
+  await page.route('**/simulateur/micropython.wasm', async (route) => {
+    await attente;
+    await route.continue();
+  });
+  await ouvrir(page, {}, { 'main.py': PARENTHESE });
+  await tracer(page, ...SYNTAXE);
+  await essayer(page);
+  await expect(voir(page, 'main.py', 3)).toBeVisible();
+  // Edit before the checker finishes: insert a comment at line 1.
+  await remplir(page, `# commentaire\n${PARENTHESE}`);
+  liberer();
+  // The checker still explains the unclosed parenthesis from the executed revision,
+  // and shifts its link from executed line 2 to current line 3.
+  await expect(encart(page)).toContainText(TEXTES.verification.ouvert('('), CHARGEMENT);
+  await expect(voir(page, 'main.py', 3)).toBeVisible();
+  await voir(page, 'main.py', 3).click();
+  await expect(ligneRouge(page)).toHaveText("print('a'");
 });
 
 test('another project on screen: no link into its files', async ({ page }) => {
