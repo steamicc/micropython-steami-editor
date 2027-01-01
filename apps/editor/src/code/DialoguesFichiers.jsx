@@ -67,7 +67,7 @@ export function DialoguesFichiers({
           )}
           confirmer={TEXTES.carteRestaurationBouton}
           onConfirmer={() => {
-            onRestaurerSurLaCarte(dialogue.fichiers);
+            onRestaurerSurLaCarte(dialogue.fichiers, { numeroSerie: dialogue.numeroSerie });
           }}
           onFermer={onFermer}
         />

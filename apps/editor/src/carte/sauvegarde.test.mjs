@@ -151,13 +151,13 @@ test('lireArchiveCarte and restaurerFichiersCarte make a verified round trip', a
   assert.deepEqual(cible.fichiers.get('lib/wsen_pads/device.mpy'), Uint8Array.of(0x4d, 0x06, 0xff));
 });
 
-test('restaurerFichiersCarte reports files missing or truncated during verification', async () => {
+test('restaurerFichiersCarte detects a single flipped byte of the same length', async () => {
   const cible = fauxRepl({});
   const originalEcrire = cible.ecrireFichier;
   cible.ecrireFichier = async (chemin, contenu, options) => {
-    // Simulate silent truncation of one file on the board.
-    const tronque = chemin.endsWith('main.py') ? contenu.slice(0, 1) : contenu;
-    return originalEcrire(chemin, tronque, options);
+    // Keep exact same byte length, flip one byte in main.py.
+    const altere = chemin.endsWith('main.py') ? strToU8('print(2)') : contenu;
+    return originalEcrire(chemin, altere, options);
   };
   const bilan = await restaurerFichiersCarte(cible, [
     { nom: 'main.py', octets: strToU8('print(1)') },
@@ -165,6 +165,19 @@ test('restaurerFichiersCarte reports files missing or truncated during verificat
   ]);
   assert.deepEqual(bilan.restaures, ['lib/a.py']);
   assert.deepEqual(bilan.manquants, ['main.py']);
+});
+
+test('a board with 201 small files caps backup at restore limits, flags horsLimites and round-trips', async () => {
+  const arbo = {};
+  for (let i = 0; i < 201; i += 1) arbo[`f${String(i).padStart(3, '0')}.py`] = 'x';
+  const repl = fauxRepl(arbo);
+  const { fichiers, ignores, horsLimites } = await lireFichiersCarte(repl);
+  assert.equal(fichiers.length, 200);
+  assert.equal(horsLimites, true);
+  assert.equal(ignores.length, 1);
+  // The produced ZIP is guaranteed to be accepted by lireArchiveCarte.
+  const relu = lireArchiveCarte(zipFichiersCarte(fichiers));
+  assert.equal(relu.fichiers.length, 200);
 });
 
 test('lireArchiveCarte ignores invalid entries and refuses empty or corrupt zips', () => {

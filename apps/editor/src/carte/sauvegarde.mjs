@@ -129,15 +129,25 @@ export async function listerFlash(repl) {
   return repl.listerFichiers('/flash');
 }
 
+function octetsEgaux(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
 // Reads all readable files of /flash recursively (including /flash/lib and any
-// nested folder up to PROFONDEUR_MAX). Returns { fichiers: [{ nom, octets }],
-// ignores: [relative paths] }: names the REPL refuses (spaces, accents) or
-// folders nested too deeply are left out and named.
+// nested folder up to PROFONDEUR_MAX), enforcing the same file count and byte
+// limits as lireArchiveCarte so every produced backup can be restored.
+// Returns { fichiers: [{ nom, octets }], ignores: [relative paths], horsLimites }.
 // surEtape(path) is called before each file: a full flash takes a while to read.
 // signal (AbortSignal): rejects with its reason, without reading the next file.
 export async function lireFichiersCarte(repl, { surEtape = () => {}, signal } = {}) {
   const fichiers = [];
   const ignores = [];
+  let totalOctets = 0;
+  let horsLimites = false;
 
   async function parcourir(prefixe, profondeur) {
     signal?.throwIfAborted();
@@ -157,15 +167,27 @@ export async function lireFichiersCarte(repl, { surEtape = () => {}, signal } = 
         await parcourir(relatif, profondeur + 1);
         continue;
       }
+      if (fichiers.length >= NB_MAX_RESTAURATION) {
+        ignores.push(relatif);
+        horsLimites = true;
+        continue;
+      }
       signal?.throwIfAborted();
       surEtape(relatif);
-      fichiers.push({ nom: relatif, octets: await repl.lireFichier(`/flash/${relatif}`) });
+      const octets = await repl.lireFichier(`/flash/${relatif}`);
+      if (totalOctets + octets.length > TAILLE_MAX_RESTAURATION) {
+        ignores.push(relatif);
+        horsLimites = true;
+        continue;
+      }
+      totalOctets += octets.length;
+      fichiers.push({ nom: relatif, octets });
     }
   }
 
   await parcourir('', 1);
   signal?.throwIfAborted();
-  return { fichiers, ignores };
+  return { fichiers, ignores, horsLimites };
 }
 
 // The files as a .zip, one entry per file (relative path under /flash).
@@ -235,8 +257,8 @@ export function lireArchiveCarte(octets) {
 
 // Restores a backup onto /flash in two explicit phases:
 // 1. ecrire: writes every file (creating parent folders under /flash);
-// 2. verifier: lists each target folder and checks that every restored file
-//    is present with its exact byte length.
+// 2. verifier: reads every written file back from /flash and compares its bytes
+//    with the expected content.
 export async function restaurerFichiersCarte(
   repl,
   fichiers,
@@ -251,25 +273,20 @@ export async function restaurerFichiersCarte(
     await repl.ecrireFichier(`/flash/${nom}`, octets, { creerDossiers: true });
     ecrits.push({ nom, octets });
   }
-  if (!continuer()) throw new ArretDemande();
-  signal?.throwIfAborted();
-  surEtape({ phase: 'verifier', total: ecrits.length });
-  const dossiers = new Set(ecrits.map(({ nom }) => nom.split('/').slice(0, -1).join('/')));
-  const trouves = new Map();
-  for (const dossier of dossiers) {
-    const chemin = dossier ? `/flash/${dossier}` : '/flash';
-    const liste = await repl.listerFichiers(chemin);
-    for (const entree of liste) {
-      if (entree.dossier) continue;
-      const relatif = dossier ? `${dossier}/${entree.nom}` : entree.nom;
-      trouves.set(relatif.toLowerCase(), entree.taille);
-    }
-  }
   const restaures = [];
   const manquants = [];
-  for (const { nom, octets } of ecrits) {
-    if (trouves.get(nom.toLowerCase()) === octets.length) restaures.push(nom);
-    else manquants.push(nom);
+  for (let i = 0; i < ecrits.length; i += 1) {
+    const { nom, octets } = ecrits[i];
+    if (!continuer()) throw new ArretDemande();
+    signal?.throwIfAborted();
+    surEtape({ phase: 'verifier', nom, rang: i + 1, total: ecrits.length });
+    try {
+      const lu = await repl.lireFichier(`/flash/${nom}`);
+      if (octetsEgaux(lu, octets)) restaures.push(nom);
+      else manquants.push(nom);
+    } catch {
+      manquants.push(nom);
+    }
   }
   return { restaures, manquants };
 }

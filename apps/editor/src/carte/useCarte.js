@@ -128,7 +128,7 @@ const ACTIONS_FICHIERS = Object.freeze({
   lister: () => listerCarte(dependances),
   lire: (nom) => lireDeLaCarte(nom, dependances),
   toutLire: () => toutLire(dependances),
-  restaurer: (fichiers) => restaurerCarte(fichiers, dependances),
+  restaurer: (fichiers, options) => restaurerCarte(fichiers, dependances, options),
   supprimer: (nom) => supprimerDeLaCarte(nom, dependances),
 });
 
@@ -253,6 +253,7 @@ export function useCarte() {
     etatCarte,
     etatSession,
     numeroSerie: carte.numeroSerie,
+    numeroSerieActuel: () => (carte.etat.connectee ? carte.numeroSerie : null),
     essayerProjet: essayer,
     observation: observee,
     envoyerProjet: envoyer,

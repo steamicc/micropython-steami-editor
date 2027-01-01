@@ -350,3 +350,14 @@ test('recursive backup -> erase -> verifiable restore puts root files and lib/ b
   );
   assert.equal(session.etat.flash.aJour, true);
 });
+
+test('restaurerCarte refuses to write when another board serial number is connected', async () => {
+  const { carte, dependances, repl, session } = preparerCarte({ fichiers: {} });
+  carte.numeroSerie = 'CARTE-2';
+  await restaurerCarte([{ nom: 'main.py', octets: octets('print(1)') }], dependances, {
+    numeroSerie: 'CARTE-1',
+  });
+  assert.equal(session.etat.erreur, TEXTES.actionPerdue);
+  assert.deepEqual(repl.journal, []);
+  assert.equal(repl.flash.has('main.py'), false);
+});

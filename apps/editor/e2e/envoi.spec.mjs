@@ -528,6 +528,47 @@ test.describe('the files of the board', () => {
     });
   });
 
+  test('switching board while reading a restore zip never writes onto the second board', async ({
+    page,
+  }) => {
+    await ouvrir(page, { fichiers: { 'main.py': "print('un')" }, numeroSerie: 'CARTE-1' });
+    await lire(page);
+    const [telechargement] = await Promise.all([
+      page.waitForEvent('download'),
+      bouton(page, TEXTES.carteTelechargerTout).click(),
+    ]);
+    const octetsZip = await readFile(await telechargement.path());
+
+    // Suspend File.prototype.arrayBuffer while the backup zip is chosen on CARTE-1.
+    await page.evaluate(() => {
+      const original = File.prototype.arrayBuffer;
+      window.__lectureSuspendue = new Promise((resolve) => {
+        window.__reprendreLecture = resolve;
+      });
+      File.prototype.arrayBuffer = async function () {
+        await window.__lectureSuspendue;
+        return original.call(this);
+      };
+    });
+
+    await section(page)
+      .locator('input[type=file]')
+      .setInputFiles({ name: 'copie-carte.zip', mimeType: 'application/zip', buffer: octetsZip });
+
+    // Swap to CARTE-2 before the zip read completes.
+    await debrancher(page);
+    await page.evaluate(() => window.__carte.changer({ numeroSerie: 'CARTE-2', fichiers: {} }));
+    await rebrancher(page);
+    await agirLiaison(page, 'connecter');
+    await expect(pastille(page)).toHaveText('Carte connectée');
+
+    // Resume reading the zip: confirmation must not open and CARTE-2 must stay untouched.
+    await page.evaluate(() => window.__reprendreLecture());
+    await expect(page.getByRole('alert')).toContainText(TEXTES.actionPerdue);
+    await expect(page.getByRole('dialog', { name: TEXTES.carteRestaurationTitre })).toHaveCount(0);
+    expect((await journal(page)).ecritures).toEqual([]);
+  });
+
   test('Supprimer asks, then the list and the focus follow', async ({ page }) => {
     await ouvrir(page, { fichiers: { 'a.py': 'a', 'b.py': 'b' } });
     await lire(page);

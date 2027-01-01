@@ -29,7 +29,7 @@ function Installation({ donnees, repl, onRepondre }) {
     };
     setCopie({ enCours: true, texte: TEXTES.copiePreparation });
     try {
-      const { fichiers, ignores } = await lireFichiersCarte(repl, {
+      const { fichiers, ignores, horsLimites } = await lireFichiersCarte(repl, {
         surEtape: (nom) => setCopie({ enCours: true, texte: TEXTES.copieEnCours(nom) }),
         signal: controleur.signal,
       });
@@ -42,8 +42,9 @@ function Installation({ donnees, repl, onRepondre }) {
         });
         phrases.push(TEXTES.copieLancee(TEXTES.nomCopieCarte));
       } else if (!ignores.length) phrases.push(TEXTES.copieVide);
+      if (horsLimites) phrases.push(TEXTES.copieHorsLimites);
       if (ignores.length) phrases.push(TEXTES.copieIgnores(ignores));
-      setCopie({ texte: phrases.join(' ') });
+      setCopie({ texte: phrases.join(' '), erreur: horsLimites });
     } catch (err) {
       if (controleur.signal.aborted) return;
       setCopie({ texte: phraseDe(err.dit, err.message, { tache: true }), erreur: true });

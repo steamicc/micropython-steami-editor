@@ -298,6 +298,8 @@ export const TEXTES = {
     'Cette archive ne contient aucun fichier utilisable à restaurer sur la carte.',
   carteRestaurationTropGrosse: 'Cette archive de sauvegarde est trop volumineuse (plus de 2 Mo).',
   carteRestaurationTropDeFichiers: 'Cette archive contient trop de fichiers (plus de 200).',
+  copieHorsLimites:
+    'Attention : la carte dépasse les limites de sauvegarde/restauration (200 fichiers ou 2 Mo au plus) ; certains fichiers n’ont pas été inclus dans l’archive.',
   carteTelechargement: (nom) => `Téléchargement de ${nom} lancé.`,
   carteSuppression: (nom) => `Suppression de ${nom}…`,
   carteSupprime: (nom) => `${nom} a été supprimé de la carte.`,

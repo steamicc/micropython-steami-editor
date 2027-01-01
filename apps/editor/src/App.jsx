@@ -302,7 +302,8 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   if (
     (dialogue?.type === 'suppressionCarte' &&
       !etatSession.flash?.liste.some((f) => f.nom === dialogue.nom)) ||
-    (dialogue?.type === 'restaurationCarte' && !etatCarte.connectee)
+    (dialogue?.type === 'restaurationCarte' &&
+      (!etatCarte.connectee || surCarte.numeroSerie !== dialogue.numeroSerie))
   ) {
     setDialogue(null);
     // The title of the section takes the focus first; its panel may be hidden.
@@ -604,9 +605,20 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   }
 
   async function choisirRestauration(fichier) {
+    const serieChoisie = surCarte.numeroSerieActuel();
+    if (!serieChoisie) {
+      setAvis({ texte: TEXTES.actionPerdue, erreur: true });
+      return;
+    }
     try {
       const lu = lireArchiveCarte(new Uint8Array(await fichier.arrayBuffer()));
-      setDialogue({ type: 'restaurationCarte', ...lu });
+      // Check live board identity again after async file reading: another board
+      // may have been plugged in meanwhile.
+      if (surCarte.numeroSerieActuel() !== serieChoisie) {
+        setAvis({ texte: TEXTES.actionPerdue, erreur: true });
+        return;
+      }
+      setDialogue({ type: 'restaurationCarte', numeroSerie: serieChoisie, ...lu });
     } catch (e) {
       setAvis({
         texte: e instanceof Error ? e.message : TEXTES.fichierIllisible,
@@ -624,8 +636,13 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
       telechargerOctets({ nom, octets: lu.zip, type: 'application/zip' });
       phrases.push(TEXTES.carteTelechargement(nom));
     } else if (!lu.ignores.length) phrases.push(TEXTES.copieVide);
+    if (lu.horsLimites) phrases.push(TEXTES.copieHorsLimites);
     if (lu.ignores.length) phrases.push(TEXTES.copieIgnores(lu.ignores));
-    setAvis({ texte: phrases.join(' '), persistant: lu.ignores.length > 0 });
+    setAvis({
+      texte: phrases.join(' '),
+      erreur: Boolean(lu.horsLimites),
+      persistant: lu.ignores.length > 0 || Boolean(lu.horsLimites),
+    });
   }
 
   // What the step by step shows is about main.py as it was launched: a change of it is not

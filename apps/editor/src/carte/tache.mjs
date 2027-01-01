@@ -48,7 +48,7 @@ const texteAnnule = (bibliotheques) =>
 // projet: the one that is sent; the libraries it imports are installed first.
 // Gives { fin, valeur }, valeur being the one of travail.
 export async function lancerTache(
-  { type, travail, projet = null, installer = false, vider = false },
+  { type, travail, projet = null, installer = false, vider = false, numeroSerie = null },
   dependances,
 ) {
   const { carte, session } = dependances;
@@ -62,7 +62,10 @@ export async function lancerTache(
     return { fin: 'occupe', valeur: null };
   }
   // The file or backup was chosen for the board of before, which may not be the next one.
-  if ((type === 'suppression' || type === 'restauration') && !carte.etat.connectee) {
+  if (
+    (type === 'suppression' || type === 'restauration') &&
+    (!carte.etat.connectee || (numeroSerie !== null && carte.numeroSerie !== numeroSerie))
+  ) {
     session.retenir({ message: null, erreur: TEXTES.actionPerdue });
     return { fin: 'occupe', valeur: null };
   }

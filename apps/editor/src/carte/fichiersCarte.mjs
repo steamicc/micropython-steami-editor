@@ -76,21 +76,27 @@ export async function lireDeLaCarte(nom, dependances) {
   return valeur;
 }
 
-// { zip, ignores } (see lireFichiersCarte), or null. zip: null without a file.
+// { zip, ignores, horsLimites } (see lireFichiersCarte), or null. zip: null without a file.
 export async function toutLire(dependances) {
   const { valeur } = await lancerTache(
     {
       type: 'lecture',
       async travail({ repl, dire, continuer }) {
         dire(TEXTES.copiePreparation);
-        const { fichiers, ignores } = await lireFichiersCarte(repl, {
+        const { fichiers, ignores, horsLimites } = await lireFichiersCarte(repl, {
           surEtape(nom) {
             if (!continuer()) throw new ArretDemande();
             dire(TEXTES.copieEnCours(nom));
           },
         });
         if (!continuer()) throw new ArretDemande();
-        return { valeur: { zip: fichiers.length ? zipFichiersCarte(fichiers) : null, ignores } };
+        return {
+          valeur: {
+            zip: fichiers.length ? zipFichiersCarte(fichiers) : null,
+            ignores,
+            horsLimites,
+          },
+        };
       },
     },
     dependances,
@@ -98,12 +104,16 @@ export async function toutLire(dependances) {
   return valeur;
 }
 
-export function restaurerCarte(fichiers, dependances) {
+export function restaurerCarte(fichiers, dependances, { numeroSerie = null } = {}) {
   return lancerTache(
     {
       type: 'restauration',
+      numeroSerie,
       async travail(outils) {
         const { repl, dire, continuer } = outils;
+        if (numeroSerie !== null && dependances.carte.numeroSerie !== numeroSerie) {
+          return { erreur: TEXTES.actionPerdue };
+        }
         let resultat = null;
         let erreur = null;
         try {
