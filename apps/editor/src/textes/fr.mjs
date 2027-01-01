@@ -811,6 +811,19 @@ export const TEXTES = {
     'Ce fichier n’est pas enregistré en UTF-8 : les accents seraient abîmés. L’enregistrer en UTF-8, puis le rouvrir.',
   archiveTropGrosse: 'Cette archive est trop volumineuse : plus de 1 Mo une fois décompressée.',
   archiveTropDeFichiers: 'Cette archive contient trop de fichiers : plus de 50.',
+  ouvrirPourAlleger: 'Ouvrir pour alléger',
+  archiveOuvertePourAlleger: (depassement) => {
+    const raisons = [];
+    if (depassement?.fichiers) raisons.push(`${depassement.fichiers} fichiers (50 au plus)`);
+    if (depassement?.octets) raisons.push('plus de 1 Mo');
+    return `Projet ouvert pour récupération (${raisons.join(', ') || 'hors limites'}) : supprimer des fichiers ou réduire leur taille pour pouvoir l’enregistrer et le rouvrir normalement.`;
+  },
+  enregistrerHorsLimites: (depassement) => {
+    const raisons = [];
+    if (depassement?.fichiers) raisons.push(`${depassement.fichiers} fichiers (50 au plus)`);
+    if (depassement?.octets) raisons.push('plus de 1 Mo');
+    return `Le fichier est téléchargé, mais ce projet dépasse les limites de l’éditeur (${raisons.join(', ')}) : alléger le projet avant de le rouvrir normalement ou de le partager.`;
+  },
   entreesIgnorees: (noms) =>
     `Entrées ignorées : ${noms.join(', ')}. Seuls les fichiers .py, .txt, .json et .csv à la racine, au nom valide, sont repris.`,
   operationEchouee: 'L’opération a échoué. Réessayer, ou enregistrer le projet dans un fichier.',

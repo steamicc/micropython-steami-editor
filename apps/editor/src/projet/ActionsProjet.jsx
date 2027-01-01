@@ -11,6 +11,7 @@ import {
 } from './archive.mjs';
 import { dateRelative } from './dateRelative.mjs';
 import { encoderPartage, ErreurPartage, LIMITE_LIEN } from './partage.mjs';
+import { depassementProjet } from './projet.mjs';
 import { Modale } from '../code/Dialogues.jsx';
 import {
   CopiesRestantes,
@@ -295,16 +296,26 @@ export function ActionsProjet({
     setListe(false);
   }
 
-  async function ouvrirDepuisFichier(fichier) {
+  async function ouvrirDepuisFichier(fichier, { recuperer = false } = {}) {
     if (estDonnees(fichier.name)) return ajouterDonnees(fichier);
     let lu;
     try {
-      verifierTaille(fichier.name, fichier.size);
-      lu = depuisFichier(fichier.name, new Uint8Array(await fichier.arrayBuffer()));
+      verifierTaille(fichier.name, fichier.size, { recuperer });
+      lu = depuisFichier(fichier.name, new Uint8Array(await fichier.arrayBuffer()), { recuperer });
     } catch (e) {
+      const recuperable = e instanceof ErreurArchive && e.recuperable;
+      // Close the file list dialog so the recovery action button in the alert is reachable.
+      if (recuperable) setListe(false);
       onAvis({
         texte: e instanceof ErreurArchive ? e.message : TEXTES.fichierIllisible,
         erreur: true,
+        ...(recuperable && {
+          persistant: true,
+          action: {
+            libelle: TEXTES.ouvrirPourAlleger,
+            executer: () => ouvrirDepuisFichier(fichier, { recuperer: true }),
+          },
+        }),
       });
       return;
     }
@@ -314,13 +325,28 @@ export function ActionsProjet({
       {
         ...SANS_MESSAGE,
         apres() {
-          if (lu.ignores.length > 0) {
+          const depassement = recuperer ? depassementProjet(lu) : null;
+          if (depassement) {
+            onAvis({ texte: TEXTES.archiveOuvertePourAlleger(depassement), persistant: true });
+          } else if (lu.ignores.length > 0) {
             // It says what was left out: it stays until it is closed.
             onAvis({ texte: TEXTES.entreesIgnorees(lu.ignores), persistant: true });
           }
         },
       },
     );
+  }
+
+  function enregistrerProjet(cible) {
+    telecharger(cible);
+    const depassement = depassementProjet(cible);
+    if (depassement) {
+      onAvis({
+        texte: TEXTES.enregistrerHorsLimites(depassement),
+        erreur: true,
+        persistant: true,
+      });
+    }
   }
 
   async function partager() {
@@ -339,7 +365,7 @@ export function ActionsProjet({
       onAvis({
         texte: TEXTES.lienTropLong,
         erreur: true,
-        action: { libelle: TEXTES.enregistrer, executer: () => telecharger(projet) },
+        action: { libelle: TEXTES.enregistrer, executer: () => enregistrerProjet(projet) },
       });
       return;
     }
@@ -376,7 +402,7 @@ export function ActionsProjet({
           nom={TEXTES.enregistrer}
           bulle={TEXTES.enregistrerBulle}
           disabled={sansProjet}
-          onClick={() => telecharger(projet)}
+          onClick={() => enregistrerProjet(projet)}
         />
         <BoutonIcone
           icone="partager"
@@ -402,13 +428,13 @@ export function ActionsProjet({
         <DialoguePartage
           key={projet.id}
           projet={projet}
-          onEnregistrer={() => telecharger(projet)}
+          onEnregistrer={() => enregistrerProjet(projet)}
           onFermer={() => setPartageOuvert(false)}
         />
       )}
       {question && (
         <DialogueQuitter
-          onTelecharger={() => telecharger(projet)}
+          onTelecharger={() => enregistrerProjet(projet)}
           onContinuer={changement.quitter}
           onQuitter={changement.quitter}
           onAnnuler={changement.rester}

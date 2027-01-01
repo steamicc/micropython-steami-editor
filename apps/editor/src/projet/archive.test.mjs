@@ -298,10 +298,129 @@ test('only the projet.json of the project is out of the count', () => {
   fichiers['b/projet.json'] = '{}';
   assert.throws(() => depuisFichier('x.zip', zip(fichiers)), refus(TEXTES.archiveTropDeFichiers));
   // In the folder of an archive made by the system, it is the one that counts.
+  const dossier = { 'p/projet.json': '{}', 'p/main.py': 'x' };
+  for (let i = 1; i < 50; i += 1) dossier[`p/f${i}.py`] = 'x';
+  assert.equal(depuisFichier('x.zip', zip(dossier)).fichiers.length, 50);
+});
+
+test('50 modules without main.py are refused after avecMain (never becomes 51 files)', () => {
+  const racine = {};
+  for (let i = 0; i < 50; i += 1) racine[`m${i}.py`] = 'x';
+  assert.throws(
+    () => depuisFichier('x.zip', zip(racine)),
+    (e) =>
+      e instanceof ErreurArchive && e.message === TEXTES.archiveTropDeFichiers && e.recuperable,
+  );
   const dossier = { 'p/projet.json': '{}' };
-  for (let i = 0; i < 50; i += 1) dossier[`p/f${i}.py`] = 'x';
-  dossier['p/f0.py'] = 'x';
-  assert.doesNotThrow(() => depuisFichier('x.zip', zip(dossier)));
+  for (let i = 0; i < 50; i += 1) dossier[`p/m${i}.py`] = 'x';
+  assert.throws(
+    () => depuisFichier('x.zip', zip(dossier)),
+    (e) =>
+      e instanceof ErreurArchive && e.message === TEXTES.archiveTropDeFichiers && e.recuperable,
+  );
+});
+
+test('round-trip at exact limits (50 files, 1 MB UTF-8 ASCII or accented, 100-char name)', () => {
+  const longNom = 'é'.repeat(98) + '🌡';
+  const cinquante = Array.from({ length: 50 }, (_, i) => ({
+    nom: i === 0 ? 'main.py' : `f${i}.py`,
+    contenu: 'x',
+  }));
+  const lu50 = depuisFichier('cinquante.zip', versZip({ nom: longNom, fichiers: cinquante }));
+  assert.equal(lu50.fichiers.length, 50);
+  assert.equal(lu50.nom, longNom);
+
+  // Exact 1 MiB of accented UTF-8 text (524 288 'é' = 1 048 576 bytes) + projet.json.
+  const accentue = {
+    nom: longNom,
+    fichiers: [
+      { nom: 'main.py', contenu: 'é'.repeat(262_144) },
+      { nom: 'notes.txt', contenu: 'é'.repeat(262_144) },
+    ],
+  };
+  const archive = versZip(accentue);
+  const lu = depuisFichier('accentue.zip', archive);
+  assert.deepEqual(lu.fichiers, accentue.fichiers);
+  assert.equal(lu.nom, longNom);
+
+  // One extra byte over 1 MiB is refused, and marked recoverable.
+  const trop = {
+    nom: longNom,
+    fichiers: [
+      { nom: 'main.py', contenu: 'é'.repeat(262_144) },
+      { nom: 'notes.txt', contenu: `${'é'.repeat(262_144)}a` },
+    ],
+  };
+  assert.throws(
+    () => depuisFichier('trop.zip', versZip(trop)),
+    (e) => e instanceof ErreurArchive && e.message === TEXTES.archiveTropGrosse && e.recuperable,
+  );
+});
+
+test('recovery mode opens existing out-of-bounds zips up to 5 MB / 1000 files, still blocking bombs', () => {
+  const tropDeFichiers = Array.from({ length: 51 }, (_, i) => ({
+    nom: i === 0 ? 'main.py' : `f${i}.py`,
+    contenu: 'x',
+  }));
+  const archive51 = versZip({ nom: 'Ancien', fichiers: tropDeFichiers });
+  assert.throws(
+    () => depuisFichier('ancien.zip', archive51),
+    (e) => e instanceof ErreurArchive && e.recuperable,
+  );
+  const recup51 = depuisFichier('ancien.zip', archive51, { recuperer: true });
+  assert.equal(recup51.fichiers.length, 51);
+  assert.equal(recup51.nom, 'Ancien');
+
+  const tropGros = versZip({
+    nom: 'Accents',
+    fichiers: [
+      { nom: 'main.py', contenu: 'é'.repeat(300_000) },
+      { nom: 'b.txt', contenu: 'é'.repeat(300_000) },
+    ],
+  });
+  const recupGros = depuisFichier('accents.zip', tropGros, { recuperer: true });
+  assert.equal(recupGros.fichiers.length, 2);
+
+  // Over 5 MB unpacked is refused even in recovery mode, and not marked recoverable.
+  const bombe = zip({ 'main.py': 'a'.repeat(6 * 1024 * 1024) });
+  assert.throws(
+    () => depuisFichier('bombe.zip', bombe),
+    (e) => e instanceof ErreurArchive && e.message === TEXTES.archiveTropGrosse && !e.recuperable,
+  );
+  assert.throws(
+    () => depuisFichier('bombe.zip', bombe, { recuperer: true }),
+    (e) => e instanceof ErreurArchive && e.message === TEXTES.archiveTropGrosse && !e.recuperable,
+  );
+
+  // Oversized projet.json metadata is always refused.
+  const grosseMeta = zip({
+    'main.py': 'a',
+    'projet.json': JSON.stringify({ nom: 'x'.repeat(5000) }),
+  });
+  assert.throws(
+    () => depuisFichier('meta.zip', grosseMeta),
+    (e) => e instanceof ErreurArchive && e.message === TEXTES.archiveTropGrosse && !e.recuperable,
+  );
+
+  // Oversized lone .py up to 5 MB is marked recoverable and opens with { recuperer: true }.
+  const grosPy = strToU8('a'.repeat(1_080_001));
+  assert.throws(
+    () => depuisFichier('gros.py', grosPy),
+    (e) => e instanceof ErreurArchive && e.message === TEXTES.fichierTropGros && e.recuperable,
+  );
+  const recupPy = depuisFichier('gros.py', grosPy, { recuperer: true });
+  assert.equal(recupPy.nom, 'gros');
+  assert.equal(recupPy.fichiers[0].contenu.length, 1_080_001);
+  // Over 5 MB .py is refused even in recovery mode.
+  const enormePy = new Uint8Array(6 * 1024 * 1024);
+  assert.throws(
+    () => depuisFichier('enorme.py', enormePy),
+    (e) => e instanceof ErreurArchive && e.message === TEXTES.fichierTropGros && !e.recuperable,
+  );
+  assert.throws(
+    () => depuisFichier('enorme.py', enormePy, { recuperer: true }),
+    (e) => e instanceof ErreurArchive && e.message === TEXTES.fichierTropGros && !e.recuperable,
+  );
 });
 
 test('a zip keeps its .txt, .json and .csv files at the root, with the .py', () => {

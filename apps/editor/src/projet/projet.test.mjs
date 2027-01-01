@@ -5,6 +5,7 @@ import {
   ajouterFichier,
   avecMain,
   avecSuffixe,
+  depassementProjet,
   modifierFichier,
   nomDeCarteValide,
   nomFichierValide,
@@ -13,6 +14,8 @@ import {
   renommerProjet,
   supprimerFichier,
   nomLibre,
+  TAILLE_MAX_PROJET,
+  tailleProjet,
 } from './projet.mjs';
 
 test('a new project holds only main.py with the starter program', () => {
@@ -195,6 +198,42 @@ test('ajouterFichier refuses a file that would take the project over 1 MB in all
   );
   // Exactly at the limit is still accepted.
   assert.equal(p.fichiers.length, 2);
+});
+
+test('ajouterFichier counts UTF-8 bytes: two accented files over 1 MB together are refused', () => {
+  const vide = modifierFichier(nouveauProjet(), 'main.py', '');
+  // 300 000 'é' = 600 000 UTF-8 bytes (under 1 MB alone, over 1 MB twice).
+  const accentue = 'é'.repeat(300_000);
+  const avecUn = ajouterFichier(vide, 'a.txt', accentue);
+  assert.equal(tailleProjet(avecUn), 600_000);
+  assert.throws(
+    () => ajouterFichier(avecUn, 'b.txt', accentue),
+    (e) => e.message === TEXTES.erreurProjetTropGros,
+  );
+  // Filling up to the exact UTF-8 byte limit succeeds; one extra byte is refused.
+  const reste = TAILLE_MAX_PROJET - tailleProjet(avecUn);
+  const plein = ajouterFichier(avecUn, 'b.txt', 'a'.repeat(reste));
+  assert.equal(tailleProjet(plein), TAILLE_MAX_PROJET);
+  assert.equal(depassementProjet(plein), null);
+  assert.throws(
+    () => ajouterFichier(plein, 'c.txt', 'x'),
+    (e) => e.message === TEXTES.erreurProjetTropGros,
+  );
+});
+
+test('depassementProjet detects out-of-bounds file count and UTF-8 size', () => {
+  const base = modifierFichier(nouveauProjet(), 'main.py', '');
+  assert.equal(depassementProjet(base), null);
+  const tropDeFichiers = {
+    ...base,
+    fichiers: Array.from({ length: 51 }, (_, i) => ({
+      nom: i === 0 ? 'main.py' : `f${i}.py`,
+      contenu: '',
+    })),
+  };
+  assert.deepEqual(depassementProjet(tropDeFichiers), { fichiers: 51, octets: 0 });
+  const tropGros = modifierFichier(base, 'main.py', 'é'.repeat(600_000));
+  assert.deepEqual(depassementProjet(tropGros), { fichiers: 0, octets: 1_200_000 });
 });
 
 test('nomLibre: the name itself, or the next number, within the length of a name', () => {

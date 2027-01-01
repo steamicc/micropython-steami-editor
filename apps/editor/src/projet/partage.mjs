@@ -15,6 +15,7 @@ import {
   nomDeCarteValide,
   projetPartageable,
   TAILLE_MAX_PROJET,
+  tailleUtf8,
 } from './projet.mjs';
 
 export const PREFIXE_FRAGMENT = 'projet=';
@@ -107,13 +108,15 @@ function fichiersValides(fichiers) {
     const nomValide = nomDeCarteValide(f[0]) || estDemarrage(f[0]);
     if (!nomValide || vus.has(f[0].toLowerCase())) return null;
     vus.add(f[0].toLowerCase());
-    total += f[1].length;
+    total += tailleUtf8(f[1]);
     if (total > TAILLE_MAX_PROJET) throw tropGrand();
     if (estDemarrage(f[0])) ignores.push(f[0]);
     else sortie.push({ nom: f[0], contenu: f[1] });
   }
   // The editor always shows main.py first: a link without it gets an empty one.
-  return { fichiers: avecMain(sortie), ignores };
+  const complets = avecMain(sortie);
+  if (complets.length > NB_MAX_FICHIERS) throw tropGrand();
+  return { fichiers: complets, ignores };
 }
 
 // Reads a compressed project: { nom, fichiers, ignores }. The size is bounded

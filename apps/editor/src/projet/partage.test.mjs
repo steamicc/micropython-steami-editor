@@ -222,6 +222,18 @@ test('more than 50 files, a name over 100 characters, or over 1 MB of text are r
     decoderPartage(await comprimer({ v: 1, nom: 'x', fichiers: fichiers(51) })),
     illisible,
   );
+  // 50 files without main.py would become 51 after avecMain: refused too.
+  const sansMain = Array.from({ length: 50 }, (_, i) => [`m${i}.py`, '']);
+  await assert.rejects(
+    decoderPartage(await comprimer({ v: 1, nom: 'x', fichiers: sansMain })),
+    illisible,
+  );
+  // 49 modules + ignored boot.py without main.py stays at 50 files once main.py is added.
+  const avecBoot = [['boot.py', ''], ...Array.from({ length: 49 }, (_, i) => [`m${i}.py`, ''])];
+  assert.equal(
+    (await decoderPartage(await comprimer({ v: 1, nom: 'x', fichiers: avecBoot }))).fichiers.length,
+    50,
+  );
   await assert.rejects(
     decoderPartage(await comprimer({ v: 1, nom: 'n'.repeat(101), fichiers: fichiers(1) })),
     illisible,

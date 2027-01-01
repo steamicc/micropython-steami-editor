@@ -9,17 +9,21 @@ import {
   FICHIER_PRINCIPAL,
   LONGUEUR_MAX_NOM,
   NB_MAX_FICHIERS,
+  NB_MAX_FICHIERS_OUVERTURE,
   nomDeCarteValide,
   nomFichierValide,
+  TAILLE_MAX_METADONNEES,
+  TAILLE_MAX_OUVERTURE,
 } from './projet.mjs';
 
-export const TAILLE_MAX_ARCHIVE = 1024 * 1024; // once unpacked
+export const TAILLE_MAX_ARCHIVE = 1024 * 1024; // once unpacked (project files, UTF-8 bytes)
 const NOM_METADONNEES = 'projet.json';
 
 export class ErreurArchive extends Error {
-  constructor(message) {
+  constructor(message, { recuperable = false } = {}) {
     super(message);
     this.name = 'ErreurArchive';
+    this.recuperable = recuperable;
   }
 }
 
@@ -76,19 +80,31 @@ function texte(octets) {
 export const estDonnees = (nom) => /\.(?:txt|json|csv)$/i.test(nom);
 
 // Checks the size of a chosen file before it is read: `taille` in bytes.
-export function verifierTaille(nom, taille) {
-  if ((/\.py$/i.test(nom) || estDonnees(nom)) && taille > TAILLE_MAX_ARCHIVE) {
+export function verifierTaille(nom, taille, { recuperer = false } = {}) {
+  if (/\.py$/i.test(nom)) {
+    const plafond = recuperer ? TAILLE_MAX_OUVERTURE : TAILLE_MAX_ARCHIVE;
+    if (taille > plafond) {
+      throw new ErreurArchive(TEXTES.fichierTropGros, {
+        recuperable: !recuperer && taille <= TAILLE_MAX_OUVERTURE,
+      });
+    }
+    return;
+  }
+  if (estDonnees(nom) && taille > TAILLE_MAX_ARCHIVE) {
     throw new ErreurArchive(TEXTES.fichierTropGros);
   }
   // A zip within the limits (50 files, 1 MB unpacked) is hardly larger packed.
-  if (/\.zip$/i.test(nom) && taille > 2 * TAILLE_MAX_ARCHIVE) {
-    throw new ErreurArchive(TEXTES.archiveTropGrosse);
+  const plafondZip = 2 * (recuperer ? TAILLE_MAX_OUVERTURE : TAILLE_MAX_ARCHIVE);
+  if (/\.zip$/i.test(nom) && taille > plafondZip) {
+    throw new ErreurArchive(TEXTES.archiveTropGrosse, {
+      recuperable: !recuperer && taille <= 2 * TAILLE_MAX_OUVERTURE,
+    });
   }
 }
 
 // A lone .py is the program of a new project, named after the file.
-function depuisPy(nom, octets) {
-  verifierTaille(nom, octets.length);
+function depuisPy(nom, octets, { recuperer = false } = {}) {
+  verifierTaille(nom, octets.length, { recuperer });
   return {
     nom: nomDeProjet(nom.replace(/\.py$/i, '')),
     fichiers: [{ nom: FICHIER_PRINCIPAL, contenu: texte(octets) }],
@@ -111,12 +127,15 @@ function nomAccepte(nom, fichiers, deLEditeur) {
 
 const PARASITE = /^__MACOSX\//;
 
-function depuisZip(nom, octets) {
-  verifierTaille(nom, octets.length);
+function depuisZip(nom, octets, { recuperer = false } = {}) {
+  verifierTaille(nom, octets.length, { recuperer });
+  const maxFichiers = recuperer ? NB_MAX_FICHIERS_OUVERTURE : NB_MAX_FICHIERS;
+  const maxOctets = recuperer ? TAILLE_MAX_OUVERTURE : TAILLE_MAX_ARCHIVE;
   let entrees = 0;
   let declare = 0;
   let nomProjet = nom.replace(/\.zip$/i, '');
   const noms = [];
+  const tailles = new Map();
   let contenus;
   const ignores = [];
   let prefixe = '';
@@ -128,10 +147,19 @@ function depuisZip(nom, octets) {
         if (f.name.endsWith('/')) return false;
         entrees += 1;
         declare += f.originalSize;
-        // One more: projet.json, looked for below.
-        if (entrees > NB_MAX_FICHIERS + 1) throw new ErreurArchive(TEXTES.archiveTropDeFichiers);
-        if (declare > TAILLE_MAX_ARCHIVE) throw new ErreurArchive(TEXTES.archiveTropGrosse);
+        // One more entry and a small allowance for projet.json, checked below.
+        if (entrees > maxFichiers + 1) {
+          throw new ErreurArchive(TEXTES.archiveTropDeFichiers, {
+            recuperable: !recuperer && entrees <= NB_MAX_FICHIERS_OUVERTURE + 1,
+          });
+        }
+        if (declare > maxOctets + TAILLE_MAX_METADONNEES) {
+          throw new ErreurArchive(TEXTES.archiveTropGrosse, {
+            recuperable: !recuperer && declare <= TAILLE_MAX_OUVERTURE + TAILLE_MAX_METADONNEES,
+          });
+        }
         noms.push(f.name);
+        tailles.set(f.name, f.originalSize);
         return false;
       },
     });
@@ -143,9 +171,23 @@ function depuisZip(nom, octets) {
       prefixe = `${[...dossiers][0]}/`;
     }
     // Saved by this editor: a file opened from the board is taken back too.
-    deLEditeur = noms.includes(prefixe + NOM_METADONNEES);
-    if (noms.length - (deLEditeur ? 1 : 0) > NB_MAX_FICHIERS) {
-      throw new ErreurArchive(TEXTES.archiveTropDeFichiers);
+    const nomMeta = prefixe + NOM_METADONNEES;
+    deLEditeur = noms.includes(nomMeta);
+    const nbContenus = noms.length - (deLEditeur ? 1 : 0);
+    if (nbContenus > maxFichiers) {
+      throw new ErreurArchive(TEXTES.archiveTropDeFichiers, {
+        recuperable: !recuperer && nbContenus <= NB_MAX_FICHIERS_OUVERTURE,
+      });
+    }
+    const tailleMetaDeclaree = deLEditeur ? (tailles.get(nomMeta) ?? 0) : 0;
+    if (tailleMetaDeclaree > TAILLE_MAX_METADONNEES) {
+      throw new ErreurArchive(TEXTES.archiveTropGrosse);
+    }
+    const tailleContenuDeclaree = declare - tailleMetaDeclaree;
+    if (tailleContenuDeclaree > maxOctets) {
+      throw new ErreurArchive(TEXTES.archiveTropGrosse, {
+        recuperable: !recuperer && tailleContenuDeclaree <= TAILLE_MAX_OUVERTURE,
+      });
     }
     const retenu = (n) => {
       if (!n.startsWith(prefixe)) return false;
@@ -169,8 +211,20 @@ function depuisZip(nom, octets) {
     if (e instanceof ErreurArchive) throw e;
     throw new ErreurArchive(TEXTES.fichierIllisible);
   }
-  if (Object.values(contenus).reduce((n, o) => n + o.length, 0) > TAILLE_MAX_ARCHIVE) {
+  const nomMeta = prefixe + NOM_METADONNEES;
+  let tailleMeta = 0;
+  let tailleFichiers = 0;
+  for (const [nomComplet, contenu] of Object.entries(contenus)) {
+    if (nomComplet === nomMeta) tailleMeta += contenu.length;
+    else tailleFichiers += contenu.length;
+  }
+  if (tailleMeta > TAILLE_MAX_METADONNEES) {
     throw new ErreurArchive(TEXTES.archiveTropGrosse);
+  }
+  if (tailleFichiers > maxOctets) {
+    throw new ErreurArchive(TEXTES.archiveTropGrosse, {
+      recuperable: !recuperer && tailleFichiers <= TAILLE_MAX_OUVERTURE,
+    });
   }
   const fichiers = [];
   for (const [nomComplet, contenu] of Object.entries(contenus)) {
@@ -190,13 +244,21 @@ function depuisZip(nom, octets) {
   }
   // Nothing kept (names the editor refuses, folders too deep): never an empty project.
   if (fichiers.length === 0) throw new ErreurArchive(TEXTES.archiveSansPython);
-  return { nom: nomDeProjet(nomProjet), fichiers: avecMain(fichiers), ignores };
+  const complets = avecMain(fichiers);
+  // Check the limit after main.py is guaranteed present: an archive of 50 modules
+  // without main.py must not become an un-reopenable 51-file project.
+  if (complets.length > maxFichiers) {
+    throw new ErreurArchive(TEXTES.archiveTropDeFichiers, {
+      recuperable: !recuperer && complets.length <= NB_MAX_FICHIERS_OUVERTURE,
+    });
+  }
+  return { nom: nomDeProjet(nomProjet), fichiers: complets, ignores };
 }
 
 // Reads a chosen file: { nom, fichiers, ignores } (names of the entries left
 // out). Throws ErreurArchive with a message ready to show.
-export function depuisFichier(nom, octets) {
-  if (/\.py$/i.test(nom)) return depuisPy(nom, octets);
-  if (/\.zip$/i.test(nom)) return depuisZip(nom, octets);
+export function depuisFichier(nom, octets, options) {
+  if (/\.py$/i.test(nom)) return depuisPy(nom, octets, options);
+  if (/\.zip$/i.test(nom)) return depuisZip(nom, octets, options);
   throw new ErreurArchive(TEXTES.fichierNonReconnu);
 }
