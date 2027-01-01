@@ -798,7 +798,11 @@ async function servirAvecTreuil(depuis, code) {
   const site = { code, lus: 0 };
   const entree = { id: 'treuil', nom: 'Treuil', branchements: ['jacdac'] };
   const utile = { classes: ['Treuil'], fonctions: [], modules: [] };
-  const ajout = `catalogue:[${JSON.stringify({ ...entree, utile })},`;
+  const premier = DU_SITE[0].id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // Vite/Rolldown folds __EXTENSIONS__.catalogue into a bare array literal;
+  // match the opening of the catalog array via its first entry rather than `catalogue:[`.
+  const debutCatalogue = new RegExp(`\\[\\{(?:"id"|id):['"\`]${premier}['"\`]`);
+  const ajout = `[${JSON.stringify({ ...entree, utile })},`;
   const serveur = createServer(async (req, res) => {
     const { pathname } = new URL(req.url, depuis);
     if (pathname === '/extensions/treuil.mjs') {
@@ -811,8 +815,12 @@ async function servirAvecTreuil(depuis, code) {
     const reponse = await fetch(new URL(req.url, depuis));
     const contenu = Buffer.from(await reponse.arrayBuffer());
     res.writeHead(reponse.status, { 'Content-Type': reponse.headers.get('content-type') ?? '' });
-    const index = extname(pathname) === '.js' && contenu.includes('catalogue:[');
-    res.end(index ? contenu.toString().replaceAll('catalogue:[', ajout) : contenu);
+    const texte = extname(pathname) === '.js' ? contenu.toString() : '';
+    res.end(
+      texte && debutCatalogue.test(texte)
+        ? texte.replace(debutCatalogue, (m) => `${ajout}${m.slice(1)}`)
+        : contenu,
+    );
   });
   await new Promise((r) => serveur.listen(0, 'localhost', r));
   site.adresse = `http://localhost:${serveur.address().port}/`;
