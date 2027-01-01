@@ -81,7 +81,16 @@ export const estDonnees = (nom) => /\.(?:txt|json|csv)$/i.test(nom);
 
 // Checks the size of a chosen file before it is read: `taille` in bytes.
 export function verifierTaille(nom, taille, { recuperer = false } = {}) {
-  if ((/\.py$/i.test(nom) || estDonnees(nom)) && taille > TAILLE_MAX_ARCHIVE) {
+  if (/\.py$/i.test(nom)) {
+    const plafond = recuperer ? TAILLE_MAX_OUVERTURE : TAILLE_MAX_ARCHIVE;
+    if (taille > plafond) {
+      throw new ErreurArchive(TEXTES.fichierTropGros, {
+        recuperable: !recuperer && taille <= TAILLE_MAX_OUVERTURE,
+      });
+    }
+    return;
+  }
+  if (estDonnees(nom) && taille > TAILLE_MAX_ARCHIVE) {
     throw new ErreurArchive(TEXTES.fichierTropGros);
   }
   // A zip within the limits (50 files, 1 MB unpacked) is hardly larger packed.
@@ -94,8 +103,8 @@ export function verifierTaille(nom, taille, { recuperer = false } = {}) {
 }
 
 // A lone .py is the program of a new project, named after the file.
-function depuisPy(nom, octets) {
-  verifierTaille(nom, octets.length);
+function depuisPy(nom, octets, { recuperer = false } = {}) {
+  verifierTaille(nom, octets.length, { recuperer });
   return {
     nom: nomDeProjet(nom.replace(/\.py$/i, '')),
     fichiers: [{ nom: FICHIER_PRINCIPAL, contenu: texte(octets) }],
@@ -249,7 +258,7 @@ function depuisZip(nom, octets, { recuperer = false } = {}) {
 // Reads a chosen file: { nom, fichiers, ignores } (names of the entries left
 // out). Throws ErreurArchive with a message ready to show.
 export function depuisFichier(nom, octets, options) {
-  if (/\.py$/i.test(nom)) return depuisPy(nom, octets);
+  if (/\.py$/i.test(nom)) return depuisPy(nom, octets, options);
   if (/\.zip$/i.test(nom)) return depuisZip(nom, octets, options);
   throw new ErreurArchive(TEXTES.fichierNonReconnu);
 }

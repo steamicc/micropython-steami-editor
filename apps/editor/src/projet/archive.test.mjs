@@ -401,6 +401,26 @@ test('recovery mode opens existing out-of-bounds zips up to 5 MB / 1000 files, s
     () => depuisFichier('meta.zip', grosseMeta),
     (e) => e instanceof ErreurArchive && e.message === TEXTES.archiveTropGrosse && !e.recuperable,
   );
+
+  // Oversized lone .py up to 5 MB is marked recoverable and opens with { recuperer: true }.
+  const grosPy = strToU8('a'.repeat(1_080_001));
+  assert.throws(
+    () => depuisFichier('gros.py', grosPy),
+    (e) => e instanceof ErreurArchive && e.message === TEXTES.fichierTropGros && e.recuperable,
+  );
+  const recupPy = depuisFichier('gros.py', grosPy, { recuperer: true });
+  assert.equal(recupPy.nom, 'gros');
+  assert.equal(recupPy.fichiers[0].contenu.length, 1_080_001);
+  // Over 5 MB .py is refused even in recovery mode.
+  const enormePy = new Uint8Array(6 * 1024 * 1024);
+  assert.throws(
+    () => depuisFichier('enorme.py', enormePy),
+    (e) => e instanceof ErreurArchive && e.message === TEXTES.fichierTropGros && !e.recuperable,
+  );
+  assert.throws(
+    () => depuisFichier('enorme.py', enormePy, { recuperer: true }),
+    (e) => e instanceof ErreurArchive && e.message === TEXTES.fichierTropGros && !e.recuperable,
+  );
 });
 
 test('a zip keeps its .txt, .json and .csv files at the root, with the .py', () => {

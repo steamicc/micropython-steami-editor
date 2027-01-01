@@ -356,6 +356,22 @@ test('two accented data files exceeding 1 MB UTF-8 together are refused before E
   await expect(page.getByRole('tab', { name: 'b.txt' })).toHaveCount(0);
 });
 
+test('a lone .py over 1 MB offers « Ouvrir pour alléger » and opens for recovery', async ({
+  page,
+}) => {
+  await ouvrirPage(page);
+  const grosPy = Buffer.from(`# ${'a'.repeat(1_080_000)}\n`, 'utf8');
+  await bouton(page, 'Ouvrir').click();
+  await liste(page)
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'gros_programme.py', mimeType: 'text/x-python', buffer: grosPy });
+  const alerte = page.getByRole('alert');
+  await expect(alerte).toContainText(TEXTES.fichierTropGros);
+  await alerte.getByRole('button', { name: TEXTES.ouvrirPourAlleger }).click();
+  await expect(nomProjet(page)).toHaveText('gros_programme');
+  await expect(avis(page)).toContainText('plus de 1 Mo');
+});
+
 test('the list shows the name and a relative date, and deletes after a confirmation', async ({
   page,
 }) => {
