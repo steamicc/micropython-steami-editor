@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { CLE_SECOURS, cleSecours, creerControleur } from './controleur.mjs';
+import { CLE_SECOURS, cleSecours, creerControleur, reconcilierSecours } from './controleur.mjs';
 import { FauxLocks } from './fauxLocks.mjs';
 import { ouvrirStockage } from './stockage.mjs';
 
@@ -1292,4 +1292,167 @@ test('ajouterFichier says whether the file was taken: false before the project i
   await c.demarrer();
   assert.equal(c.ajouterFichier('mesures.csv', '1;2'), true);
   assert.equal(c.getEtat().projet.fichiers.at(-1).contenu, '1;2');
+});
+
+test('reconcilierSecours decides whether to erase, re-anchor or keep the emergency copy', () => {
+  assert.deepEqual(reconcilierSecours(null, { revision: 100, basePrecedente: 50 }), {
+    action: 'rien',
+  });
+  assert.deepEqual(
+    reconcilierSecours(
+      { id: 'a', modifieLe: 100, base: 50 },
+      { revision: 100, basePrecedente: 50 },
+    ),
+    { action: 'effacer' },
+  );
+  assert.deepEqual(
+    reconcilierSecours(
+      { id: 'a', modifieLe: 101, base: 50, projet: { id: 'a' } },
+      { revision: 100, basePrecedente: 50 },
+    ),
+    {
+      action: 'reancrer',
+      copie: { id: 'a', modifieLe: 101, base: 100, projet: { id: 'a' } },
+    },
+  );
+  assert.deepEqual(
+    reconcilierSecours(
+      { id: 'a', modifieLe: 101, base: 80, projet: { id: 'a' } },
+      { revision: 100, basePrecedente: 50 },
+    ),
+    { action: 'conserver' },
+  );
+});
+
+test('a slow first IndexedDB write finishing after pagehide never erases a newer emergency copy', async () => {
+  const fabrique = new IDBFactory();
+  const secours = fauxStockageLocal();
+  const locks = new FauxLocks();
+  const enAttente = [];
+  let suspendre = false;
+  const { c, minuteurs } = onglet({
+    fabrique,
+    secours,
+    locks,
+    ouvrirBase: async () => {
+      const base = await ouvrirStockage(fabrique);
+      return {
+        ...base,
+        enregistrerSiAJour: (p, attendu) => {
+          if (!suspendre) return base.enregistrerSiAJour(p, attendu);
+          let relacher;
+          const barriere = new Promise((resolve) => {
+            relacher = resolve;
+          });
+          enAttente.push({ p, attendu, relacher });
+          return barriere.then(() => base.enregistrerSiAJour(p, attendu));
+        },
+      };
+    },
+  });
+  await c.demarrer();
+  const id = c.getEtat().projet.id;
+
+  // 1. First edit starts an IndexedDB write that stays suspended.
+  suspendre = true;
+  c.modifierFichier('main.py', 'premiere frappe');
+  minuteurs.avancer(800);
+  await attendre();
+  assert.equal(enAttente.length, 1);
+
+  // 2. Second edit arrives, then pagehide saves the emergency copy and queues write #2.
+  c.modifierFichier('main.py', 'derniere frappe');
+  c.surDepart();
+  const rev2 = c.getEtat().projet.modifieLe;
+  const copieAvant = JSON.parse(secours.getItem(cleSecours(id)));
+  assert.equal(copieAvant.modifieLe, rev2);
+  assert.equal(copieAvant.projet.fichiers[0].contenu, 'derniere frappe');
+
+  // 3. First write finishes while the second write stays suspended.
+  const ecriture1 = enAttente[0];
+  ecriture1.relacher();
+  await attendre();
+  assert.equal(enAttente.length, 2, 'second write is queued and still suspended');
+  assert.equal(c.getEtat().etatEnregistrement, 'enAttente');
+  assert.equal((await lireBase(fabrique, id)).fichiers[0].contenu, 'premiere frappe');
+
+  // The emergency copy must still hold the latest keystroke, re-anchored to write #1.
+  const copieApres1 = JSON.parse(secours.getItem(cleSecours(id)));
+  assert.ok(copieApres1, 'newer emergency copy was not erased by write #1');
+  assert.equal(copieApres1.modifieLe, rev2);
+  assert.equal(copieApres1.base, ecriture1.p.modifieLe);
+  assert.equal(copieApres1.projet.fichiers[0].contenu, 'derniere frappe');
+
+  // 4. If the tab died here, a fresh tab restores the latest keystroke without duplication.
+  const secoursReload = fauxStockageLocal({ [cleSecours(id)]: secours.getItem(cleSecours(id)) });
+  const fabriqueReload = new IDBFactory();
+  await remplirBase(fabriqueReload, [await lireBase(fabrique, id)]);
+  const b = onglet({ fabrique: fabriqueReload, secours: secoursReload });
+  await b.c.demarrer();
+  assert.equal(b.c.getEtat().projet.id, id);
+  assert.equal(b.c.getEtat().projet.fichiers[0].contenu, 'derniere frappe');
+  assert.equal(b.c.getEtat().info, null);
+  await b.c.arreter();
+
+  // 5. Once write #2 finishes, the emergency copy is finally cleaned up.
+  enAttente[1].relacher();
+  await attendre();
+  assert.equal(c.getEtat().etatEnregistrement, 'enregistre');
+  assert.equal(secours.getItem(cleSecours(id)), null);
+  assert.equal((await lireBase(fabrique, id)).fichiers[0].contenu, 'derniere frappe');
+  suspendre = false;
+  await c.arreter();
+});
+
+test('saving a recovered copy does not erase a newer emergency copy on the source project', async () => {
+  const fabrique = new IDBFactory();
+  await remplirBase(fabrique, [projetDe('a', 'Mon projet', 'version en base', 900)]);
+  const secours = fauxStockageLocal({
+    [cleSecours('a')]: JSON.stringify({
+      id: 'a',
+      modifieLe: 1000,
+      base: 500,
+      projet: projetDe('a', 'Mon projet', 'ancienne copie', 1000),
+    }),
+  });
+  let relacher;
+  const barriere = new Promise((resolve) => {
+    relacher = resolve;
+  });
+  let premierEcrit = true;
+  const { c } = onglet({
+    fabrique,
+    secours,
+    ouvrirBase: async () => {
+      const base = await ouvrirStockage(fabrique);
+      return {
+        ...base,
+        enregistrerSiAJour: async (p, attendu) => {
+          if (premierEcrit) {
+            premierEcrit = false;
+            await barriere;
+          }
+          return base.enregistrerSiAJour(p, attendu);
+        },
+      };
+    },
+  });
+  const demarrage = c.demarrer();
+  await attendre();
+  // While the recovered copy save is in flight, a newer emergency copy lands on 'a'.
+  secours.setItem(
+    cleSecours('a'),
+    JSON.stringify({
+      id: 'a',
+      modifieLe: 2000,
+      base: 900,
+      projet: projetDe('a', 'Mon projet', 'plus recent sur a', 2000),
+    }),
+  );
+  relacher();
+  await demarrage;
+  const restant = JSON.parse(secours.getItem(cleSecours('a')));
+  assert.ok(restant);
+  assert.equal(restant.modifieLe, 2000);
+  await c.arreter();
 });

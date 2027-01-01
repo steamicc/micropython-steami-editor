@@ -44,6 +44,22 @@ function copieValide(brut) {
   );
 }
 
+// Decides what to do with the emergency copy stored in localStorage once an
+// IndexedDB write of `revision` (from `basePrecedente`) is confirmed:
+// - 'rien': no copy stored;
+// - 'effacer': the confirmed write covers the copy (same or newer revision);
+// - 'reancrer': a newer keystroke is still pending from this same base; advance
+//   `base` so a crash before the next write adopts it without creating a duplicate;
+// - 'conserver': a newer copy from another base stays untouched.
+export function reconcilierSecours(copie, { revision, basePrecedente }) {
+  if (!copie) return { action: 'rien' };
+  if (copie.modifieLe <= revision) return { action: 'effacer' };
+  if (typeof copie.base === 'number' && copie.base <= basePrecedente) {
+    return { action: 'reancrer', copie: { ...copie, base: revision } };
+  }
+  return { action: 'conserver' };
+}
+
 export function creerControleur({
   ouvrirBase = ouvrirStockage,
   locks = globalThis.navigator?.locks,
@@ -149,8 +165,20 @@ export function creerControleur({
     return copies.sort((a, b) => b.modifieLe - a.modifieLe);
   }
 
-  function effacerSecours(id) {
+  function ecrireSecours(id, copie) {
     try {
+      secours?.setItem(cleSecours(id), JSON.stringify(copie));
+    } catch {
+      // Nothing to do.
+    }
+  }
+
+  function effacerSecours(id, jusqua = Infinity) {
+    try {
+      if (Number.isFinite(jusqua)) {
+        const copie = lireSecours(id);
+        if (!copie || copie.modifieLe > jusqua) return;
+      }
       secours?.removeItem(cleSecours(id));
     } catch {
       // Nothing to do.
@@ -174,30 +202,47 @@ export function creerControleur({
     }
   }
 
-  // --- writing ---
+  // --- writing: ecrire -> confirmer -> nettoyer ---
 
+  // 3. nettoyer: reconciles the emergency copy in localStorage with the
+  // revision just confirmed in IndexedDB.
+  function nettoyerEcriture(projet, basePrecedente) {
+    const decision = reconcilierSecours(lireSecours(projet.id), {
+      revision: projet.modifieLe,
+      basePrecedente,
+    });
+    if (decision.action === 'effacer') effacerSecours(projet.id, projet.modifieLe);
+    else if (decision.action === 'reancrer') ecrireSecours(projet.id, decision.copie);
+    if (copieARetirer?.nouvelId === projet.id) {
+      effacerSecours(copieARetirer.ancienId, copieARetirer.modifieLe);
+      copieARetirer = null;
+    }
+  }
+
+  // 2. confirmer: applies the outcome of the IndexedDB write of `instantanee`.
+  function confirmerEcriture({ projet, baseAttendue }, resultat) {
+    if (!resultat.ok) {
+      publier({ etatEnregistrement: 'conflit' });
+      return;
+    }
+    connu = projet.modifieLe;
+    nettoyerEcriture(projet, baseAttendue);
+    demanderPersistance();
+    canal?.postMessage({ type: 'enregistre', projetId: projet.id, modifieLe: projet.modifieLe });
+    publier({ etatEnregistrement: courant === projet ? 'enregistre' : 'enAttente' });
+  }
+
+  // 1. ecrire: captures the revision to persist and sends it to IndexedDB.
   async function ecrire() {
     if (etat.lectureSeule || !base || !courant || etat.etatEnregistrement === 'conflit') return;
-    const p = courant;
-    if (p.modifieLe === connu) {
+    const instantanee = { projet: courant, baseAttendue: connu };
+    if (instantanee.projet.modifieLe === instantanee.baseAttendue) {
       if (etat.etatEnregistrement === 'enAttente') publier({ etatEnregistrement: 'enregistre' });
       return;
     }
     try {
-      const r = await base.enregistrerSiAJour(p, connu);
-      if (!r.ok) {
-        publier({ etatEnregistrement: 'conflit' });
-        return;
-      }
-      connu = p.modifieLe;
-      effacerSecours(p.id);
-      if (copieARetirer?.nouvelId === p.id) {
-        effacerSecours(copieARetirer.ancienId);
-        copieARetirer = null;
-      }
-      demanderPersistance();
-      canal?.postMessage({ type: 'enregistre', projetId: p.id, modifieLe: p.modifieLe });
-      publier({ etatEnregistrement: courant === p ? 'enregistre' : 'enAttente' });
+      const resultat = await base.enregistrerSiAJour(instantanee.projet, instantanee.baseAttendue);
+      confirmerEcriture(instantanee, resultat);
     } catch {
       publier({ etatEnregistrement: 'erreur' });
     }
@@ -403,14 +448,14 @@ export function creerControleur({
     const copie = lireSecours(id);
     if (copie) {
       const d = decider(copie, projet);
-      if (d.action === 'effacer') effacerSecours(id);
+      if (d.action === 'effacer') effacerSecours(id, copie.modifieLe);
       else if (d.action === 'adopter') return { projet: copie.projet, connu: projet.modifieLe };
       else {
         const separee = recuperee(copie);
         return {
           projet: separee,
           connu: 0,
-          retirer: { nouvelId: separee.id, ancienId: id },
+          retirer: { nouvelId: separee.id, ancienId: id, modifieLe: copie.modifieLe },
           info: { type: 'copieRecuperee', nom: separee.nom },
         };
       }
@@ -506,10 +551,22 @@ export function creerControleur({
     const reprises = [];
     for (const copie of lireToutesCopies()) {
       const d = decider(copie, await base.lire(copie.id));
-      if (d.action === 'effacer') effacerSecours(copie.id);
+      if (d.action === 'effacer') effacerSecours(copie.id, copie.modifieLe);
       else if (d.action === 'adopter') {
-        reprises.push({ projet: copie.projet, connu: d.connu, source: copie.id });
-      } else reprises.push({ projet: recuperee(copie), connu: 0, source: copie.id });
+        reprises.push({
+          projet: copie.projet,
+          connu: d.connu,
+          source: copie.id,
+          sourceModifieLe: copie.modifieLe,
+        });
+      } else {
+        reprises.push({
+          projet: recuperee(copie),
+          connu: 0,
+          source: copie.id,
+          sourceModifieLe: copie.modifieLe,
+        });
+      }
     }
     return reprises;
   }
@@ -559,7 +616,11 @@ export function creerControleur({
         depart = choisie.projet;
         connu = choisie.connu;
         if (choisie.projet.id !== choisie.source) {
-          copieARetirer = { nouvelId: choisie.projet.id, ancienId: choisie.source };
+          copieARetirer = {
+            nouvelId: choisie.projet.id,
+            ancienId: choisie.source,
+            modifieLe: choisie.sourceModifieLe,
+          };
           info = { type: 'copieRecuperee', nom: depart.nom };
         }
       } else if (plusRecent) {
@@ -580,7 +641,7 @@ export function creerControleur({
       for (const r of autres) {
         try {
           const r2 = await base.enregistrerSiAJour(r.projet, r.connu);
-          if (r2.ok) effacerSecours(r.source);
+          if (r2.ok) effacerSecours(r.source, r.sourceModifieLe);
         } catch {
           // The copy stays where it is.
         }
@@ -758,21 +819,14 @@ export function creerControleur({
       // `courant` is not the project of the screen yet.
       if (etat.lectureSeule || !courant || e === 'conflit' || e === 'chargement') return;
       if (courant.modifieLe === connu) return;
-      try {
-        // `base`: the modifieLe of the base this copy starts from, so that a
-        // base that changed meanwhile is not overwritten when the copy is read.
-        secours?.setItem(
-          cleSecours(courant.id),
-          JSON.stringify({
-            id: courant.id,
-            modifieLe: courant.modifieLe,
-            base: connu,
-            projet: courant,
-          }),
-        );
-      } catch {
-        // Nothing more to do.
-      }
+      // `base`: the modifieLe of the base this copy starts from, so that a
+      // base that changed meanwhile is not overwritten when the copy is read.
+      ecrireSecours(courant.id, {
+        id: courant.id,
+        modifieLe: courant.modifieLe,
+        base: connu,
+        projet: courant,
+      });
       sauver();
     },
     surCache() {
