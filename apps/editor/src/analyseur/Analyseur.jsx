@@ -543,6 +543,7 @@ export function Analyseur({
             )}
             {capture.declenchement &&
               ` ${TEXTES.analyseurDepart(capture.declenchement.broche, capture.declenchement.niveau)}`}
+            {capture.frontIncertain && ` ${TEXTES.analyseurFrontIncertain}`}
           </span>
           <span className="analyseur-tension-breve">
             {simule ? TEXTES.analyseurSimuleNiveauxBref : TEXTES.analyseurTensionBreve}

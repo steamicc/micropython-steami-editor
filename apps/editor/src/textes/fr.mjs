@@ -1026,6 +1026,7 @@ export const TEXTES = {
   analyseurEnCours: 'Capture en cours…',
   analyseurAncienne: 'Capture précédente :',
   analyseurDepart: (broche, niveau) => `À 0 ms, ${broche} vient de passer à ${niveau}.`,
+  analyseurFrontIncertain: 'Plusieurs fronts proches : la position de 0 ms est approximative.',
   analyseurProgrammeTourne: 'Arrêter d’abord le programme de la carte pour capturer.',
   analyseurAttenteFront: (broche, niveau) =>
     `Capture en cours : en attente de ${broche} à ${niveau}…`,
@@ -1073,6 +1074,8 @@ export const TEXTES = {
   analyseurSimuleCachee:
     'La carte simulée est masquée : lancer la capture, l’afficher pour appuyer sur ses boutons, puis revenir à l’analyseur.',
   analyseurMemoire: 'Mémoire de la carte insuffisante : choisir une durée plus courte.',
+  analyseurErreurDma:
+    'L’acquisition sur la carte s’est interrompue (erreur DMA) : recommencer, ou appuyer sur Reset si le problème persiste.',
   analyseurEchec: 'La capture n’a pas abouti : recommencer.',
 
   // The help on the code (src/reference/aide.mjs).

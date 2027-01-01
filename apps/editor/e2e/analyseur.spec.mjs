@@ -439,3 +439,29 @@ test('placing the cursors selects no text around, even with a double click or Ma
   await trace.click({ position: { x: 300, y: 20 }, modifiers: ['Shift'] });
   expect(await selection()).toBe('');
 });
+
+test('a 1-sample short pulse at 1 MHz places 0 ms on the actual edge in the CSV', async ({
+  page,
+}) => {
+  // Samples: [0, 1, 0, 0, 0, 0] with board-reported avant = 3 (already back to 0).
+  const impulsion = fausseSortie({ octets: [0x10, 0x00, 0x00], n: 6, avant: 3 });
+  await ouvrir(page, { captures: [impulsion] });
+  await page.getByRole('combobox', { name: TEXTES.analyseurFrequence }).selectOption('1000000');
+  await page.getByLabel(TEXTES.analyseurDeclenchement).selectOption('P1:1');
+  await capturer(page);
+  const [telechargement] = await Promise.all([
+    page.waitForEvent('download'),
+    bouton(page, TEXTES.analyseurTelecharger).click(),
+  ]);
+  const lignes = (await readFile(await telechargement.path(), 'utf8')).trim().split('\r\n');
+  expect(lignes[1]).toBe('-0,001;0');
+  expect(lignes[2]).toBe('0,000;1');
+});
+
+test('a stalled or failing DMA displays a distinct DMA error message', async ({ page }) => {
+  await ouvrir(page, { captures: ['LA:DMA_FIGE\r\n', 'LA:ERREUR_DMA 8\r\n'] });
+  await bouton(page, TEXTES.analyseurCapturer).click();
+  await expect(page.locator('.messages-carte')).toContainText(TEXTES.analyseurErreurDma);
+  await bouton(page, TEXTES.analyseurCapturer).click();
+  await expect(page.locator('.messages-carte')).toContainText(TEXTES.analyseurErreurDma);
+});

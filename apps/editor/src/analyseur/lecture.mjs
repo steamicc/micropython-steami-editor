@@ -18,15 +18,42 @@ function decoder(base64) {
   return octets;
 }
 
-// The sample of the edge: the first one at the level of the trigger. The board tells it from its
-// clock, a sample or two later than the DMA at the highest frequency.
-function placerFront(echantillons, { broche, niveau }, broches, avant) {
+// Bounded window (in samples) around the board-reported `avant` position where
+// the actual trigger edge may sit at the highest frequency (1 MHz: 1-4 samples
+// of latency between DMA capture and viper reading CNDTR).
+export const FENETRE_FRONT = 4;
+
+// The sample of the edge: searches a matching transition (!niveau -> niveau)
+// inside a bounded window around `avant`, so short 1-2 sample pulses whose pin
+// already returned to the idle level by `avant` are still anchored at 0 ms.
+// Returns { front, frontIncertain }: `frontIncertain` is true when several
+// matching transitions sit in the window (fast burst/square wave).
+export function placerFront(echantillons, { broche, niveau }, broches, avant) {
   const voie = broches.indexOf(broche);
   const auNiveau = (i) => ((echantillons[i] >> voie) & 1) === niveau;
-  let i = avant;
-  while (i > 0 && auNiveau(i - 1)) i -= 1;
-  // At this level from the first sample: nothing better than what the board says.
-  return i > 0 ? i : avant;
+  const estTransition = (i) => i > 0 && i < echantillons.length && !auNiveau(i - 1) && auNiveau(i);
+  const debut = Math.max(1, avant - FENETRE_FRONT);
+  const fin = Math.min(echantillons.length - 1, avant + 1);
+  const transitions = [];
+  for (let k = debut; k <= fin; k += 1) {
+    if (estTransition(k)) transitions.push(k);
+  }
+  if (transitions.length > 0) {
+    // Prefer the closest transition at or before `avant` (CNDTR lags the DMA).
+    const avantOuSur = transitions.filter((k) => k <= avant);
+    const front = avantOuSur.length > 0 ? avantOuSur.at(-1) : transitions[0];
+    return { front, frontIncertain: transitions.length > 1 };
+  }
+  // Plateau longer than the search window (e.g. IRQ delayed reading CNDTR):
+  // walk back to the start of the current level.
+  if (auNiveau(avant) || (avant > 0 && auNiveau(avant - 1))) {
+    let i = avant;
+    while (i > 0 && auNiveau(i - 1)) i -= 1;
+    return { front: i > 0 ? i : avant, frontIncertain: false };
+  }
+  // No matching transition near `avant` and pin is at the wrong level: fall back
+  // to what the board reported and signal the uncertainty.
+  return { front: avant, frontIncertain: true };
 }
 
 const TABLE_CRC = Uint32Array.from({ length: 256 }, (_, i) => {
@@ -73,6 +100,10 @@ export function creerLecture({ broches, frequence, echantillons: demandes, decle
       refus ??= new ErreurCapture('dma', ligne);
       return;
     }
+    if (ligne.startsWith('LA:DMA_FIGE')) {
+      refus ??= new ErreurCapture('dma-fige', ligne);
+      return;
+    }
     const texte = ligne.slice(0, Math.max(0, ligne.lastIndexOf(' ')));
     if (!texte || signer(texte) !== ligne) return;
     const debut = /^LA:DEBUT (\d+) \d+ (\d+) (\d+)$/.exec(texte);
@@ -88,6 +119,9 @@ export function creerLecture({ broches, frequence, echantillons: demandes, decle
   return {
     ajouter(texte) {
       for (const ligne of texte.split(/\r?\n/)) lireLigne(ligne.trim());
+    },
+    refus() {
+      return Boolean(refus);
     },
     aRedemander() {
       if (refus) return null;
@@ -112,8 +146,10 @@ export function creerLecture({ broches, frequence, echantillons: demandes, decle
         const j = (i + premier) % n;
         return (octets[j >> 1] >> (j & 1 ? 4 : 0)) & 0x0f;
       });
-      const front = declenchement ? placerFront(echantillons, declenchement, broches, avant) : 0;
-      return { broches, frequence, echantillons, front };
+      const { front, frontIncertain } = declenchement
+        ? placerFront(echantillons, declenchement, broches, avant)
+        : { front: 0, frontIncertain: false };
+      return { broches, frequence, echantillons, front, frontIncertain };
     },
   };
 }

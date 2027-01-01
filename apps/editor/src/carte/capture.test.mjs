@@ -63,8 +63,19 @@ test('a MemoryError says the memory is too small', async () => {
   assert.equal(session.etat.traceback, null);
 });
 
-test('a DMA error or any other broken output says it did not work out', async () => {
-  for (const sortie of ['LA:ERREUR_DMA 3\r\n', fausseSortie({ octets: [0], n: 4 }), '']) {
+test('a DMA error or stall gets its own message, and broken outputs say it did not work out', async () => {
+  for (const sortie of ['LA:ERREUR_DMA 3\r\n', 'LA:DMA_FIGE\r\n']) {
+    const phases = [];
+    const { dependances, repl } = preparerCarte({ captures: [{ sortie }] });
+    const { valeur, erreur } = await capturer(reglages, dependances, {
+      surPhase: (p) => phases.push(p),
+    });
+    assert.equal(valeur, null);
+    assert.equal(erreur, TEXTES.analyseurErreurDma);
+    assert.deepEqual(phases, ['acquerir']);
+    assert.deepEqual(actions(repl), ['capturer']);
+  }
+  for (const sortie of [fausseSortie({ octets: [0], n: 4 }), '']) {
     const { dependances } = preparerCarte({ captures: [{ sortie }] });
     const { valeur, erreur } = await capturer(reglages, dependances);
     assert.equal(valeur, null);
@@ -135,15 +146,19 @@ const premiers = (valeur) => [...valeur.echantillons.slice(478, 484)];
 const actions = (repl) => repl.journal.filter((a) => /^(capturer|renvoyer|liberer)/.test(a));
 
 test('the lines that are missing are asked for until all are here, then released', async () => {
+  const phases = [];
   const { dependances, repl, session } = preparerCarte({
     captures: [envoi({ lignes: [0, 3] })],
     renvois: [envoi({ lignes: [2], entete: false }), envoi({ lignes: [1, 4] })],
   });
-  const { valeur, erreur } = await capturer(reglages, dependances);
+  const { valeur, erreur } = await capturer(reglages, dependances, {
+    surPhase: (p) => phases.push(p),
+  });
   assert.equal(erreur, null);
   assert.equal(session.etat.erreur, null);
   assert.equal(valeur.echantillons.length, 2000);
   assert.deepEqual(premiers(valeur), [9, 8, 0, 9, 7, 9]);
+  assert.deepEqual(phases, ['acquerir', 'retransmettre', 'liberer']);
   assert.deepEqual(actions(repl), [
     'capturer',
     'renvoyer _la([1, 2, 4])',
@@ -153,8 +168,13 @@ test('the lines that are missing are asked for until all are here, then released
 });
 
 test('a whole capture asks for nothing more, and is released', async () => {
+  const phases = [];
   const { dependances, repl } = preparerCarte({ captures: [envoi()] });
-  assert.notEqual((await capturer(reglages, dependances)).valeur, null);
+  assert.notEqual(
+    (await capturer(reglages, dependances, { surPhase: (p) => phases.push(p) })).valeur,
+    null,
+  );
+  assert.deepEqual(phases, ['acquerir', 'liberer']);
   assert.deepEqual(actions(repl), ['capturer', 'liberer']);
 });
 
