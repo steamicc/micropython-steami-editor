@@ -15,7 +15,12 @@
 // plugged in carteBranchee, or a reload) becomes 'inachevee' at its step.
 // Plugging it back resumes the same line (also after 'echec' or
 // 'a-mettre-de-cote', as a retry); a 'prete' one is left untouched.
+import { creerVerrou } from '../projet/verrou.mjs';
+import { creerVerrouProjet } from '../projet/verrouWeb.mjs';
+
 export const CLE_SERIE = 'steami-preparer-serie-v1';
+export const ID_VERROU_SERIE = 'preparer-serie';
+export const NOM_CANAL_SERIE = 'steami-editeur:preparer-serie';
 const VERSION_STOCKAGE = 1;
 export const ETAPES = Object.freeze(['daplink', 'pile', 'micropython', 'revision', 'pilotes']);
 const RESULTATS = ['prete', 'inachevee', 'a-mettre-de-cote', 'echec'];
@@ -73,8 +78,10 @@ function ligneValide(l) {
 const installees = (liste) => (Array.isArray(liste) ? ETAPES.filter((e) => liste.includes(e)) : []);
 
 // What was stored, or an empty series if it is missing, corrupt or foreign.
-// The board that was in progress is marked unfinished at its step.
-function charger(stockage) {
+// When `terminerEnCours` is true (the tab holds the write lock), any board left
+// without outcome from a previous crash/reload is marked unfinished at its step.
+// A read-only tab (`terminerEnCours: false`) keeps the stored state as is.
+function charger(stockage, { terminerEnCours = true } = {}) {
   let brut;
   try {
     brut = stockage.lire();
@@ -89,61 +96,93 @@ function charger(stockage) {
   ) {
     return VIDE;
   }
-  const cartes = brut.cartes
-    .map(ligneValide)
-    .filter(Boolean)
-    .map((l) => (l.resultat === null ? { ...l, resultat: 'inachevee' } : l));
-  return { commencee: brut.commencee === true, enCours: null, cartes };
+  const lignes = brut.cartes.map(ligneValide).filter(Boolean);
+  const cartes = terminerEnCours
+    ? lignes.map((l) => (l.resultat === null ? { ...l, resultat: 'inachevee' } : l))
+    : lignes;
+  const enCours = terminerEnCours ? null : texteOuNull(brut.enCours);
+  return { commencee: brut.commencee === true, enCours, cartes };
 }
 
-export function creerSerie(stockage) {
-  let etat = charger(stockage);
+export function creerSerie(stockage, { lectureSeule = false, surEcriture = () => {} } = {}) {
+  let enLectureSeule = Boolean(lectureSeule);
+  let etat = charger(stockage, { terminerEnCours: !enLectureSeule });
   const abonnes = new Set();
 
-  function changer(suivant) {
-    etat = suivant;
+  function notifier() {
+    for (const fn of [...abonnes]) fn(etat);
+  }
+
+  function persister(valeur) {
     try {
-      stockage.ecrire({ version: VERSION_STOCKAGE, ...etat });
+      stockage.ecrire(valeur);
     } catch {
       // Storage full or forbidden: the series goes on in memory.
     }
-    for (const fn of [...abonnes]) fn(etat);
+    surEcriture();
+  }
+
+  function changer(suivant) {
+    if (enLectureSeule) return false;
+    etat = suivant;
+    persister({ version: VERSION_STOCKAGE, ...etat });
+    notifier();
+    return true;
   }
 
   const trouver = (numeroSerie) => etat.cartes.find((l) => l.numeroSerie === numeroSerie);
   function modifier(numeroSerie, fn) {
-    if (!trouver(numeroSerie)) return false;
-    changer({
+    if (enLectureSeule || !trouver(numeroSerie)) return false;
+    return changer({
       ...etat,
       cartes: etat.cartes.map((l) => (l.numeroSerie === numeroSerie ? fn(l) : l)),
     });
-    return true;
   }
   const inacheve = (l) => (l.resultat === null ? { ...l, resultat: 'inachevee' } : l);
 
-  // A reload that marked a board unfinished must be persisted too.
-  if (etat !== VIDE) {
-    try {
-      stockage.ecrire({ version: VERSION_STOCKAGE, ...etat });
-    } catch {
-      // Same as in changer.
-    }
+  // A reload that marked a board unfinished must be persisted too, only by the
+  // tab that actually holds the series.
+  if (!enLectureSeule && etat !== VIDE) {
+    persister({ version: VERSION_STOCKAGE, ...etat });
   }
 
   return {
     get etat() {
       return etat;
     },
+    get lectureSeule() {
+      return enLectureSeule;
+    },
     abonner(fn) {
       abonnes.add(fn);
       return () => abonnes.delete(fn);
     },
+    // Re-reads storage without mutating or writing (for a read-only tab).
+    relire() {
+      etat = charger(stockage, { terminerEnCours: false });
+      notifier();
+    },
+    // Acquires write ownership: reloads fresh storage, marks any orphaned board
+    // unfinished (no other tab holds the lock now) and persists if needed.
+    prendreLaMain() {
+      enLectureSeule = false;
+      etat = charger(stockage, { terminerEnCours: true });
+      if (etat !== VIDE) persister({ version: VERSION_STOCKAGE, ...etat });
+      notifier();
+    },
+    passerEnLectureSeule() {
+      enLectureSeule = true;
+      etat = charger(stockage, { terminerEnCours: false });
+      notifier();
+    },
     commencer() {
       changer({ ...etat, commencee: true });
     },
-    // A board is plugged: 'nouvelle', 'reprise' or 'deja-preparee'. The board
-    // that was in progress, if another one, is left unfinished first.
+    // A board is plugged: 'nouvelle', 'reprise' or 'deja-preparee', or null when
+    // read-only. The board that was in progress, if another one, is left
+    // unfinished first.
     carteBranchee(numeroSerie) {
+      if (enLectureSeule) return null;
       const precedent = etat.enCours;
       const existante = trouver(numeroSerie);
       let cartes = etat.cartes;
@@ -212,7 +251,7 @@ export function creerSerie(stockage) {
     },
     // The board is unplugged: unfinished unless an outcome was noted.
     carteQuittee(numeroSerie) {
-      if (etat.enCours !== numeroSerie) return;
+      if (enLectureSeule || etat.enCours !== numeroSerie) return;
       changer({
         ...etat,
         enCours: null,
@@ -221,13 +260,88 @@ export function creerSerie(stockage) {
     },
     // Empties the series and the storage.
     nouvelleSerie() {
+      if (enLectureSeule) return;
       etat = VIDE;
-      try {
-        stockage.ecrire(null);
-      } catch {
-        // Same as in changer.
-      }
-      for (const fn of [...abonnes]) fn(etat);
+      persister(null);
+      notifier();
+    },
+  };
+}
+
+// Coordinates a series across tabs: at most one tab holds the exclusive lock and
+// can mutate the series (or mark an orphaned board unfinished); any other tab
+// stays read-only and follows updates live until promoted.
+export function coordonnerSerie({
+  stockage,
+  locks = globalThis.navigator?.locks,
+  CanalImpl = globalThis.BroadcastChannel,
+  fabriqueVerrou = null,
+} = {}) {
+  let canal = null;
+  let ferme = false;
+  const serie = creerSerie(stockage, {
+    lectureSeule: true,
+    surEcriture: () => canal?.postMessage({ type: 'maj' }),
+  });
+
+  if (CanalImpl) {
+    canal = new CanalImpl(NOM_CANAL_SERIE);
+    canal.onmessage = ({ data }) => {
+      if (!ferme && data?.type === 'maj' && serie.lectureSeule) serie.relire();
+    };
+  }
+
+  let verrou;
+  const surChangement = (seule) => {
+    if (ferme) return;
+    if (seule) serie.passerEnLectureSeule();
+    else serie.prendreLaMain();
+  };
+
+  if (fabriqueVerrou) {
+    verrou = fabriqueVerrou(ID_VERROU_SERIE, surChangement);
+  } else if (locks) {
+    verrou = creerVerrouProjet({
+      projetId: ID_VERROU_SERIE,
+      locks,
+      surPromotion: () => surChangement(false),
+    });
+  } else {
+    let resoudre;
+    const initial = new Promise((resolve) => {
+      resoudre = resolve;
+    });
+    let premier = true;
+    const v = creerVerrou({
+      projetId: ID_VERROU_SERIE,
+      CanalImpl,
+      surChangement(seule) {
+        if (premier) {
+          premier = false;
+          resoudre(seule);
+          return;
+        }
+        surChangement(seule);
+      },
+    });
+    verrou = { initial, fermer: () => v.fermer() };
+  }
+
+  const pret = verrou.initial.then((seule) => {
+    if (ferme) return seule;
+    if (!seule) serie.prendreLaMain();
+    else serie.relire();
+    return seule;
+  });
+
+  return {
+    serie,
+    pret,
+    async fermer() {
+      ferme = true;
+      canal?.close();
+      canal = null;
+      await verrou.fermer();
     },
   };
 }
