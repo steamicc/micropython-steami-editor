@@ -50,6 +50,10 @@ test('the copies to delete after their project are marked, and found without it'
     (await copies.aSupprimer()).map((c) => c.id),
     ['a'],
   );
+  assert.equal(await copies.choixDe('p1'), 'supprimer');
+  assert.equal(await copies.choixDe('p2'), null);
+  await copies.effacerChoix('p1');
+  assert.equal(await copies.choixDe('p1'), null);
 });
 
 test('the copies of every project come back together, the most recent first', async () => {
