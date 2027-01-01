@@ -462,3 +462,35 @@ test('unplugged while its zone is erased: unfinished, its settings come back, ev
   await expect(resultat(page)).toHaveText('Carte prête.');
   expect((await journal(page)).zones).toEqual(['{"rev":131,"name":"B"}']);
 });
+
+test('a second #preparer tab stays read-only while the first prepares, then takes over cleanly', async ({
+  context,
+}) => {
+  const premiere = await context.newPage();
+  await ouvrir(premiere, { version: 'v0.50.0', dureeFlash: 1500 });
+  await bouton(premiere, 'Commencer la série').click();
+  await expect(premiere.getByText(/ne pas débrancher la carte/)).toBeVisible();
+
+  // Second tab opens during A's preparation: read-only, does not mark A unfinished.
+  const seconde = await context.newPage();
+  await ouvrir(seconde, { numeroSerie: AUTRE_STEAMI });
+  await expect(seconde.getByText(TEXTES.preparerOuvertAilleurs)).toBeVisible();
+  await expect(bouton(seconde, 'Connecter une carte')).toBeDisabled();
+  await expect(ligneRecap(seconde, STEAMI)).not.toContainText('inachevée');
+
+  // First tab finishes A: second tab sees A ready live.
+  await expect(resultat(premiere)).toHaveText('Carte prête.');
+  await expect(ligneRecap(seconde, STEAMI)).toContainText('prête');
+
+  // First tab closes: second tab becomes writable and prepares B without overwriting A.
+  await premiere.close();
+  await expect(seconde.getByText(TEXTES.preparerOuvertAilleurs)).toHaveCount(0);
+  await expect(bouton(seconde, 'Connecter une carte')).toBeEnabled();
+  await bouton(seconde, 'Connecter une carte').click();
+  await expect(resultat(seconde)).toHaveText('Carte prête.');
+  await expect(ligneRecap(seconde, STEAMI)).toContainText('prête');
+  await expect(ligneRecap(seconde, AUTRE_STEAMI)).toContainText('prête');
+  await seconde.reload();
+  await expect(ligneRecap(seconde, STEAMI)).toContainText('prête');
+  await expect(ligneRecap(seconde, AUTRE_STEAMI)).toContainText('prête');
+});

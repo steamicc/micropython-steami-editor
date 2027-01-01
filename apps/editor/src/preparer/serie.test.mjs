@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { creerSerie, CLE_SERIE, stockageLocal } from './serie.mjs';
+import { CLE_SERIE, coordonnerSerie, creerSerie, stockageLocal } from './serie.mjs';
+import { FauxLocks } from '../projet/fauxLocks.mjs';
 
 function faux(initial = null) {
   const s = {
@@ -186,4 +187,68 @@ test('recommencer: a ready board prepared again is no longer ready until its new
   assert.equal(serie.etat.cartes[0].resultat, null);
   serie.carteQuittee('A1');
   assert.equal(serie.etat.cartes[0].resultat, 'inachevee');
+});
+
+test('two tabs sharing storage: second tab is read-only, follows live updates, and takes over on close', async () => {
+  const stockage = faux();
+  const locks = new FauxLocks();
+  const ouverts = new Set();
+  class FauxCanal {
+    constructor(nom) {
+      this.nom = nom;
+      this.onmessage = null;
+      ouverts.add(this);
+    }
+    postMessage(data) {
+      for (const autre of ouverts) {
+        if (autre !== this && autre.nom === this.nom) {
+          autre.onmessage?.({ data: structuredClone(data) });
+        }
+      }
+    }
+    close() {
+      ouverts.delete(this);
+    }
+  }
+
+  // Tab 1 holds the lock and starts preparing board A.
+  const un = coordonnerSerie({ stockage, locks, CanalImpl: FauxCanal });
+  assert.equal(await un.pret, false);
+  assert.equal(un.serie.lectureSeule, false);
+  un.serie.commencer();
+  un.serie.carteBranchee('A1');
+  un.serie.noterEtape('A1', 'micropython');
+
+  // Tab 2 opens while A1 is in progress: must NOT mark A1 unfinished and stays read-only.
+  const deux = coordonnerSerie({ stockage, locks, CanalImpl: FauxCanal });
+  assert.equal(await deux.pret, true);
+  assert.equal(deux.serie.lectureSeule, true);
+  assert.equal(deux.serie.etat.cartes[0].resultat, null);
+  assert.equal(stockage.contenu.cartes[0].resultat, null);
+  // Read-only mutations are refused and never overwrite storage.
+  assert.equal(deux.serie.carteBranchee('B2'), null);
+  assert.equal(stockage.contenu.cartes.length, 1);
+
+  // Tab 1 finishes A1 as 'prete': Tab 2 sees the update live.
+  un.serie.noterResultat('A1', { resultat: 'prete', versionsApres: W });
+  assert.equal(deux.serie.etat.cartes[0].resultat, 'prete');
+
+  // Tab 1 starts B2, then closes abruptly while B2 is still in progress.
+  un.serie.carteBranchee('B2');
+  un.serie.noterEtape('B2', 'pile');
+  await un.fermer();
+  await new Promise((r) => setTimeout(r, 10));
+
+  // Tab 2 is promoted: A1 stays 'prete', and the abandoned B2 is now marked 'inachevee'.
+  assert.equal(deux.serie.lectureSeule, false);
+  assert.equal(deux.serie.etat.cartes[0].resultat, 'prete');
+  assert.equal(deux.serie.etat.cartes[1].numeroSerie, 'B2');
+  assert.equal(deux.serie.etat.cartes[1].resultat, 'inachevee');
+  assert.equal(deux.serie.etat.cartes[1].etape, 'pile');
+
+  // Tab 2 prepares C3 without clobbering A1.
+  deux.serie.carteBranchee('C3');
+  deux.serie.noterResultat('C3', { resultat: 'prete', versionsApres: W });
+  assert.equal(creerSerie(stockage).etat.cartes[0].resultat, 'prete');
+  await deux.fermer();
 });

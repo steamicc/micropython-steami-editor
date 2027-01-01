@@ -887,6 +887,8 @@ export const TEXTES = {
     'Attention : la préparation efface le programme et les fichiers de chaque carte dont la pile radio ou MicroPython doit être installé. Copier avant les fichiers à garder.',
   preparerEditeurOccupe:
     'L’éditeur utilise la carte (envoi, fichiers, question ou lecture en cours) : attendre la fin, ou revenir à l’éditeur pour la terminer, puis recommencer.',
+  preparerOuvertAilleurs:
+    'La préparation des cartes est déjà ouverte dans un autre onglet : le récapitulatif est affiché ici en lecture seule. Fermer l’autre onglet pour préparer une carte ici.',
   commencerSerie: 'Commencer la série',
   connecterCarte: 'Connecter une carte',
   reconnecterCarte: 'Reconnecter la carte',

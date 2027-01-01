@@ -27,7 +27,7 @@ import { Recapitulatif } from './Recapitulatif.jsx';
 import { creerCopiesZone } from './copiesZone.mjs';
 import { abonnerPreparation, course, parcours, preparationEnCours } from './course.mjs';
 import { pastillePreparation, preparerCarte, vueInitiale } from './preparation.mjs';
-import { creerSerie, stockageLocal } from './serie.mjs';
+import { CLE_SERIE, coordonnerSerie, stockageLocal } from './serie.mjs';
 
 const base = import.meta.env.BASE_URL;
 const LOGO = `${base}logo.svg`;
@@ -61,19 +61,12 @@ function stockageMemoire() {
   };
 }
 
-// The series, kept in the browser until « Nouvelle série ».
-let serieModule = null;
-function laSerie() {
-  if (!serieModule) {
-    let stockage;
-    try {
-      stockage = stockageLocal(window.localStorage);
-    } catch {
-      stockage = stockageMemoire();
-    }
-    serieModule = creerSerie(stockage);
+function stockageDeLaPage() {
+  try {
+    return stockageLocal(window.localStorage);
+  } catch {
+    return stockageMemoire();
   }
-  return serieModule;
 }
 
 // Read at each use: access to it may be refused, or change.
@@ -136,8 +129,11 @@ export function peutQuitterPreparer() {
 export function Preparer() {
   const liaison = useCarte();
   const { navigateur, webusb, etatCarte, etatSession } = liaison;
-  const serie = laSerie();
+  const [coordination] = useState(() => coordonnerSerie({ stockage: stockageDeLaPage() }));
+  const { serie } = coordination;
   const etatSerie = useSyncExternalStore(serie.abonner, () => serie.etat);
+  const lectureSeule = useSyncExternalStore(serie.abonner, () => serie.lectureSeule);
+  const [verrouVerifie, setVerrouVerifie] = useState(false);
   const etatPile = useSyncExternalStore(parcours.abonner, () => parcours.etat);
   const [vue, setVue] = useState(null);
   const [question, setQuestion] = useState(null);
@@ -149,6 +145,22 @@ export function Preparer() {
   const [refus, setRefus] = useState(false);
   // The main button, which takes the focus once the board is disconnected.
   const principal = useRef(null);
+
+  useEffect(() => {
+    let actif = true;
+    coordination.pret.then(() => {
+      if (actif) setVerrouVerifie(true);
+    });
+    const surStockage = (e) => {
+      if ((e.key === CLE_SERIE || e.key === null) && serie.lectureSeule) serie.relire();
+    };
+    window.addEventListener('storage', surStockage);
+    return () => {
+      actif = false;
+      window.removeEventListener('storage', surStockage);
+      coordination.fermer();
+    };
+  }, [coordination, serie]);
 
   useEffect(() => {
     if (!etatCarte.connectee) oublierRepl();
@@ -249,7 +261,7 @@ export function Preparer() {
   }
 
   async function connecterEtPreparer(options) {
-    if (enCoursRef.current || occupee()) return;
+    if (serie.lectureSeule || enCoursRef.current || occupee()) return;
     enCoursRef.current = true;
     setRefus(false);
     try {
@@ -267,6 +279,7 @@ export function Preparer() {
   }
 
   function commencer() {
+    if (serie.lectureSeule) return;
     serie.commencer();
     connecterEtPreparer({ garder: true });
   }
@@ -303,7 +316,12 @@ export function Preparer() {
   // Read at each render: the radio stack parcours and the course re-render it.
   const editeurPrend = !enCours && sessionOccupee(etatSession);
   const connexionPossible =
-    webusb && !enCours && !pileOccupee(etatPile) && !etatCarte.occupee && !editeurPrend;
+    webusb &&
+    !lectureSeule &&
+    !enCours &&
+    !pileOccupee(etatPile) &&
+    !etatCarte.occupee &&
+    !editeurPrend;
   const attendues = {
     daplink: EPINGLES.daplink?.release,
     pile: EPINGLES.pile?.version,
@@ -349,6 +367,11 @@ export function Preparer() {
           <p>{TEXTES.preparerIntro}</p>
           <p className="preparer-effacement">{TEXTES.preparerEffacement}</p>
           {absent && <p className="preparer-erreur">{absent}</p>}
+          {verrouVerifie && lectureSeule && (
+            <p className="preparer-erreur" role="status">
+              {TEXTES.preparerOuvertAilleurs}
+            </p>
+          )}
           <div className="preparer-actions">
             {!etatSerie.commencee && (
               <button
@@ -407,7 +430,7 @@ export function Preparer() {
         {etatSerie.commencee && (
           <Recapitulatif
             cartes={etatSerie.cartes}
-            bloque={enCours}
+            bloque={enCours || lectureSeule}
             onNouvelleSerie={nouvelleSerie}
           />
         )}
