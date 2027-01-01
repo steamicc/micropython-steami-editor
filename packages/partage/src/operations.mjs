@@ -106,17 +106,22 @@ export function creerPartage({ client, ouvrir, format }) {
   const envois = new Map(); // id of the project -> promise of its sending
 
   async function envoyer(projet, reprise) {
+    const instantanee = reprise?.preparee ? projet : structuredClone(projet);
     const suite = { creeLe: Date.now(), ...reprise };
     try {
-      suite.preparee ??= await preparerCopie(projet, format);
-      // A copy of this click, whatever was chosen if the project was deleted before.
-      await copies.effacerChoix(projet.id);
+      // Clear any choice from a prior deletion before starting preparation,
+      // never after (another tab may delete the project while preparerCopie
+      // runs), and never on a retry of an older click.
+      if (!reprise) await copies.effacerChoix(instantanee.id);
+      suite.preparee ??= await preparerCopie(instantanee, format);
+      if (await copies.choixDe(instantanee.id)) return { code: 'supprimee', reprise: null };
       if (suite.remplacee) {
         await supprimerCopie({ copie: suite.remplacee, client, copies });
         suite.remplacee = null;
       }
+      if (await copies.choixDe(instantanee.id)) return { code: 'supprimee', reprise: null };
       const { preparee, creeLe } = suite;
-      return await envoyerCopie({ preparee, projet, client, copies, creeLe });
+      return await envoyerCopie({ preparee, projet: instantanee, client, copies, creeLe });
     } catch (e) {
       if (e instanceof ErreurFormat) return { code: 'trop-grand', reprise: null };
       const code = e instanceof ErreurService ? e.code : 'echec';

@@ -73,6 +73,10 @@ export async function ouvrirCopies(indexedDB = globalThis.indexedDB, delai = 500
     oublierProjet: (idProjet) => choisir(idProjet, 'oublier', (copies, c) => copies.delete(c.id)),
     marquerProjet: (idProjet) =>
       choisir(idProjet, 'supprimer', (copies, c) => copies.put({ ...c, projetSupprime: true })),
+    // Current deletion choice for a project: 'supprimer', 'oublier' or null.
+    async choixDe(idProjet) {
+      return (await base.get(CHOIX, idProjet))?.choix ?? null;
+    },
     // A project shared again after its deletion (its rescue save brought it back).
     async effacerChoix(idProjet) {
       await base.delete(CHOIX, idProjet);
@@ -162,6 +166,10 @@ export function creerCopiesDePage(ouvrir) {
         memoire.set(c.id, marquee);
       }
       return ecrite;
+    },
+    async choixDe(idProjet) {
+      const enBase = await demander((b) => b.choixDe(idProjet), undefined);
+      return enBase !== undefined ? enBase : (choix.get(idProjet) ?? null);
     },
     async effacerChoix(idProjet) {
       choix.delete(idProjet);

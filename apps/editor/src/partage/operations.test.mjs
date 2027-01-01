@@ -5,10 +5,11 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { pourTelechargement } from '../projet/archive.mjs';
 import { cleSecours, creerControleur } from '../projet/controleur.mjs';
-import { ErreurPartage, lireProjetCompresse } from '../projet/partage.mjs';
+import { compresserProjet, ErreurPartage, lireProjetCompresse } from '../projet/partage.mjs';
 import { ouvrirStockage } from '../projet/stockage.mjs';
 import { dechiffrer, deriver, empreinte, slugValide } from '@steamicc/partage/chiffrement';
 import { ouvrirCopies } from '@steamicc/partage/copies';
+import { creerPartage as creerPartageBrut } from '@steamicc/partage/operations';
 import {
   creerPartage,
   envoyerCopie,
@@ -441,6 +442,59 @@ test('a project deleted in another tab during the sending: the choice made there
     assert.equal(await deux.restantes(), avecCopies ? 1 : 0);
     assert.equal((await deux.duProjet('p1')).length, avecCopies ? 2 : 1);
   }
+});
+
+test('a project deleted in another tab before the network request never publishes a copy', async () => {
+  for (const avecCopies of [true, false]) {
+    const fabrique = new IDBFactory();
+    const client = fauxService();
+    let liberer;
+    let enPreparation;
+    const pret = new Promise((r) => (enPreparation = r));
+    const formatLent = {
+      async compresser(projet) {
+        enPreparation();
+        await new Promise((r) => (liberer = r));
+        return compresserProjet(projet);
+      },
+      lire: lireProjetCompresse,
+    };
+    const ouvrir = () => ouvrirCopies(fabrique);
+    const un = creerPartageBrut({ client, ouvrir, format: formatLent });
+    const deux = creerPartage({ client, ouvrir });
+
+    const envoi = un.creer(projetDe());
+    await pret;
+    await deux.projetSupprime('p1', avecCopies);
+    liberer();
+    const resultat = await envoi;
+    assert.deepEqual(resultat, { code: 'supprimee', reprise: null });
+    assert.equal(client.rangees.size, 0, 'nothing was uploaded to the service');
+    assert.equal(await deux.restantes(), 0);
+    assert.deepEqual(await deux.duProjet('p1'), []);
+
+    // The deletion choice in IndexedDB stayed intact (not erased by the resumed creation).
+    const base = await ouvrirCopies(fabrique);
+    assert.equal(await base.choixDe('p1'), avecCopies ? 'supprimer' : 'oublier');
+  }
+});
+
+test('retrying a failed share after the project was deleted in another tab never publishes it', async () => {
+  const fabrique = new IDBFactory();
+  const client = fauxService();
+  client.ranger = () => Promise.reject(new ErreurService('reseau'));
+  const un = (await partageDe(client, fabrique)).partage;
+  const deux = (await partageDe(client, fabrique)).partage;
+  const echec = await un.creer(projetDe());
+  assert.equal(echec.code, 'reseau');
+  assert.ok(echec.reprise);
+
+  const vraiService = fauxService();
+  client.ranger = vraiService.ranger;
+  await deux.projetSupprime('p1', true);
+  const reprise = await un.creer(projetDe(), echec.reprise);
+  assert.deepEqual(reprise, { code: 'supprimee', reprise: null });
+  assert.equal(vraiService.rangees.size, 0);
 });
 
 test('an error of the browser is not taken for an answer of the service', async () => {
