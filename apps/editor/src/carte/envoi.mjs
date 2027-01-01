@@ -103,6 +103,16 @@ export async function fichiersRemplaces(projet, repl, liste, { connu, continuer 
   return { remplaces, principalConserve, identiques };
 }
 
+// Whether an interrupted send can be offered for resume on the currently
+// connected board and open project: scoped to both project id and board serial
+// number so a student never resumes onto someone else's board.
+export function repriseEnvoi(interrompu, { projet, numeroSerie, connectee }) {
+  if (!connectee || !interrompu || !projet || !numeroSerie) return null;
+  if (interrompu.projet !== projet.id || interrompu.carte !== numeroSerie) return null;
+  if (!interrompu.restants?.length && !interrompu.enCours) return null;
+  return interrompu;
+}
+
 export async function envoyerSurCarte(projet, dependances) {
   const { carte, session, stockage } = dependances;
   // Refused when a file is added; an older project may hold such names, and the
@@ -125,9 +135,9 @@ export async function envoyerSurCarte(projet, dependances) {
     const { repl, jeton, changer, dire, noter, remplace, continuer, texteAnnule } = outils;
     const ou = { projet: projet.id, carte: carte.numeroSerie };
     const envoyes = [];
-    const bilan = () =>
-      TEXTES.envoiBilan({ envoyes, restants: noms.filter((n) => !envoyes.includes(n)) });
-    noter({ envoyes: [], restants: noms });
+    const restantsDe = () => noms.filter((n) => !envoyes.includes(n));
+    const bilan = () => TEXTES.envoiBilan({ envoyes, restants: restantsDe() });
+    noter({ projet: projet.id, carte: carte.numeroSerie, envoyes: [], restants: noms });
     dire(TEXTES.envoiVerification);
     // Once per connection: the board is at rest, MicroPython checked, and nothing
     // of the project is written yet (radio.mjs).
@@ -215,16 +225,38 @@ export async function envoyerSurCarte(projet, dependances) {
       },
     });
     if (remplace()) return null;
-    if (suite === 'boucle') return { boucle: true };
-    if (resultat === 'envoye') return suite === 'arrete' ? null : { programme: suite };
-    if (suite === 'muet') return { erreur: TEXTES.envoiSansRedemarrage };
+    const restants = restantsDe();
+    if (suite === 'boucle') {
+      session.retenir({ envoiInterrompu: null });
+      return { boucle: true };
+    }
+    if (resultat === 'envoye') {
+      session.retenir({ envoiInterrompu: null });
+      return suite === 'arrete' ? null : { programme: suite };
+    }
+    if (suite === 'muet') {
+      session.retenir({ envoiInterrompu: null });
+      return { erreur: TEXTES.envoiSansRedemarrage };
+    }
     if (erreur) {
+      if (envoyes.length && restants.length) {
+        session.retenir({
+          envoiInterrompu: { ...ou, envoyes: [...envoyes], restants, enCours: null },
+        });
+      }
       await relireListe(outils, erreur);
       return { erreur: `${texteErreur(erreur)} ${bilan()}` };
     }
     // Arrêter, between two files.
-    if (surCarte.length && envoyes.length === noms.length)
+    if (surCarte.length && envoyes.length === noms.length) {
+      session.retenir({ envoiInterrompu: null });
       return { message: TEXTES.envoiCompletSansRedemarrage };
+    }
+    if (envoyes.length && restants.length) {
+      session.retenir({
+        envoiInterrompu: { ...ou, envoyes: [...envoyes], restants, enCours: null },
+      });
+    }
     await relireListe(outils);
     return { message: `${TEXTES.envoiArrete} ${bilan()}` };
   }

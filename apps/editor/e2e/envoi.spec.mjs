@@ -223,6 +223,36 @@ test.describe('Envoyer', () => {
     await expect(sortie(page)).toContainText('depuis la carte');
   });
 
+  test('unplugged during send: reconnecting the same board offers « Reprendre l’envoi »', async ({
+    page,
+  }) => {
+    await ouvrir(page, { dureeEcriture: 500, numeroSerie: 'CARTE-1' });
+    await projetDeDeux(page);
+    await envoyer(page);
+    await expect(messages(page)).toContainText(TEXTES.envoiEnCours('main.py', 2, 2));
+    await debrancher(page);
+    await expect(bouton(page, TEXTES.reprendreEnvoi)).toHaveCount(0);
+
+    // A different board must not trigger resume.
+    await page.evaluate(() => window.__carte.changer({ numeroSerie: 'CARTE-2' }));
+    await rebrancher(page);
+    await agirLiaison(page, 'connecter');
+    await expect(pastille(page)).toHaveText('Carte connectée');
+    await expect(bouton(page, TEXTES.reprendreEnvoi)).toHaveCount(0);
+
+    // Reconnecting the original board offers « Reprendre l’envoi » with the file details.
+    await debrancher(page);
+    await page.evaluate(() => window.__carte.changer({ numeroSerie: 'CARTE-1' }));
+    await rebrancher(page);
+    await agirLiaison(page, 'connecter');
+    await expect(pastille(page)).toHaveText('Carte connectée');
+    await expect(messages(page)).toContainText('capteurs.py');
+    await expect(messages(page)).toContainText('main.py');
+    await bouton(page, TEXTES.reprendreEnvoi).click();
+    await expect(sortie(page)).toContainText('depuis la carte');
+    await expect(bouton(page, TEXTES.reprendreEnvoi)).toHaveCount(0);
+  });
+
   test('an older MicroPython: installed, then the project is sent', async ({ page }) => {
     await ouvrir(page, { version: 'v0.1.0', fichiers: { 'main.py': 'ancien' } });
     await ecrire(page, "print('neuf')");
@@ -459,6 +489,43 @@ test.describe('the files of the board', () => {
     const archive = unzipSync(await readFile(await fichier.path()));
     expect(Object.keys(archive)).toEqual(['donnees.csv', 'jacdac.mpy', 'main.py']);
     await expect(page.locator('.avis')).toContainText('Non copiés : mes notes.txt.');
+  });
+
+  test('recursive backup including lib/ and subfolders, then verifiable restore after erase', async ({
+    page,
+  }) => {
+    await ouvrir(page, {
+      fichiers: {
+        'main.py': "print('°')",
+        'donnees/releves.csv': '1;2',
+        'lib/perso.py': 'X = 42',
+      },
+    });
+    await lire(page);
+    const [telechargement] = await Promise.all([
+      page.waitForEvent('download'),
+      bouton(page, TEXTES.carteTelechargerTout).click(),
+    ]);
+    const octetsZip = await readFile(await telechargement.path());
+    const archive = unzipSync(octetsZip);
+    expect(Object.keys(archive).sort()).toEqual(['donnees/releves.csv', 'lib/perso.py', 'main.py']);
+
+    // Erase the board, refresh the empty list, then restore the backup zip.
+    await ouvrir(page, { fichiers: {} });
+    await bouton(section(page), TEXTES.carteLire).click();
+    await expect(section(page)).toContainText(TEXTES.carteVide);
+    await section(page)
+      .locator('input[type=file]')
+      .setInputFiles({ name: 'copie-carte.zip', mimeType: 'application/zip', buffer: octetsZip });
+    const dialogue = page.getByRole('dialog', { name: TEXTES.carteRestaurationTitre });
+    await expect(dialogue).toContainText('3 fichiers');
+    await bouton(dialogue, TEXTES.carteRestaurationBouton).click();
+    await expect(messages(page)).toContainText(TEXTES.carteRestauree(3));
+    expect(await flash(page)).toEqual({
+      'donnees/releves.csv': '1;2',
+      'lib/perso.py': 'X = 42',
+      'main.py': "print('°')",
+    });
   });
 
   test('Supprimer asks, then the list and the focus follow', async ({ page }) => {

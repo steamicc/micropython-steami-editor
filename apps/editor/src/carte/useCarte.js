@@ -27,7 +27,13 @@ import { creerBibliotheques } from './bibliotheques.mjs';
 import { avecReprise, surveillerBoucle } from './boucle.mjs';
 import { capturer } from './capture.mjs';
 import { envoyerSurCarte } from './envoi.mjs';
-import { lireDeLaCarte, listerCarte, supprimerDeLaCarte, toutLire } from './fichiersCarte.mjs';
+import {
+  lireDeLaCarte,
+  listerCarte,
+  restaurerCarte,
+  supprimerDeLaCarte,
+  toutLire,
+} from './fichiersCarte.mjs';
 import { carteVerifiee } from './firmware.mjs';
 import { creerJournal, sessionAvecJournal } from './journal.mjs';
 import { creerCourbes } from '@steamicc/board-connection/courbes';
@@ -122,6 +128,7 @@ const ACTIONS_FICHIERS = Object.freeze({
   lister: () => listerCarte(dependances),
   lire: (nom) => lireDeLaCarte(nom, dependances),
   toutLire: () => toutLire(dependances),
+  restaurer: (fichiers) => restaurerCarte(fichiers, dependances),
   supprimer: (nom) => supprimerDeLaCarte(nom, dependances),
 });
 
@@ -228,6 +235,9 @@ export function useCarte() {
     if (sessionOccupee(session.etat) || peutArreterEssai(session)) return;
     finirMessages(session);
   }, []);
+  const ignorerReprise = useCallback(() => {
+    session.retenir({ envoiInterrompu: null });
+  }, []);
   const effacerConsole = useCallback(() => {
     journal.vider();
     effacerErreurs(session);
@@ -242,9 +252,11 @@ export function useCarte() {
     webusb: navigateur === 'ok',
     etatCarte,
     etatSession,
+    numeroSerie: carte.numeroSerie,
     essayerProjet: essayer,
     observation: observee,
     envoyerProjet: envoyer,
+    ignorerReprise,
     arreter,
     arretPossible: peutArreterEssai(session),
     arretEnCours: arretEnCours(session),

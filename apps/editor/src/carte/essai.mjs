@@ -368,7 +368,17 @@ export function signalerPerte(session) {
     // The file being copied is neither sent nor left: the summary says so.
     const restants = tache.restants.filter((n) => n !== tache.enCours);
     const bilan = TEXTES.envoiBilan({ ...tache, restants });
-    session.retenir({ message: null, erreur: `${TEXTES.envoiPerdu} ${bilan}` });
+    const envoiInterrompu =
+      tache.projet && tache.carte && (tache.envoyes?.length || tache.enCours || restants.length)
+        ? {
+            projet: tache.projet,
+            carte: tache.carte,
+            envoyes: [...(tache.envoyes ?? [])],
+            restants,
+            enCours: tache.enCours ?? null,
+          }
+        : null;
+    session.retenir({ message: null, erreur: `${TEXTES.envoiPerdu} ${bilan}`, envoiInterrompu });
   } else session.retenir({ message: null, erreur: TEXTES.actionPerdue });
 }
 

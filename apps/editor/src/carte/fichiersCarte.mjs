@@ -6,6 +6,7 @@ import {
   lireFichiersCarte,
   listerFlash,
   reparer,
+  restaurerFichiersCarte,
   visibles,
   zipFichiersCarte,
 } from './sauvegarde.mjs';
@@ -95,6 +96,41 @@ export async function toutLire(dependances) {
     dependances,
   );
   return valeur;
+}
+
+export function restaurerCarte(fichiers, dependances) {
+  return lancerTache(
+    {
+      type: 'restauration',
+      async travail(outils) {
+        const { repl, dire, continuer } = outils;
+        let resultat = null;
+        let erreur = null;
+        try {
+          resultat = await restaurerFichiersCarte(repl, fichiers, {
+            continuer,
+            surEtape({ phase, nom, rang, total }) {
+              if (phase === 'verifier') dire(TEXTES.carteRestaurationVerification);
+              else dire(TEXTES.carteRestaurationEnCours(nom, rang, total));
+            },
+          });
+        } catch (err) {
+          if (err instanceof ArretDemande) {
+            await relireListe(outils);
+            return { message: TEXTES.actionAnnulee };
+          }
+          erreur = err;
+        }
+        await relireListe(outils, erreur);
+        if (erreur) return { erreur: texteErreur(erreur) };
+        if (resultat.manquants.length > 0) {
+          return { erreur: TEXTES.carteRestaurationIncomplete(resultat.manquants) };
+        }
+        return { message: TEXTES.carteRestauree(resultat.restaures.length) };
+      },
+    },
+    dependances,
+  );
 }
 
 export function supprimerDeLaCarte(nom, dependances) {

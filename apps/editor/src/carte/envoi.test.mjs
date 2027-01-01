@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ErreurLecteur } from '@steamicc/board-connection/carte-logique';
 import { TEXTE_FLASH_PLEINE } from '@steamicc/board-connection/repl';
-import { envoyerProjet, envoyerSurCarte } from './envoi.mjs';
+import { envoyerProjet, envoyerSurCarte, repriseEnvoi } from './envoi.mjs';
 import { arreterEssai, essayerProjet, signalerPerte } from './essai.mjs';
 import { listerCarte } from './fichiersCarte.mjs';
 import { BANNIERE, differee, fauxRepl, jusqua, preparerCarte } from './fauxFlash.mjs';
@@ -621,4 +621,108 @@ test('the summary of a cut send names the file being copied and how to check it'
   assert.match(texte, /b\.csv/);
   assert.match(texte, /« Lire les fichiers »/);
   assert.match(texte, /Non envoyés : main\.py\./);
+});
+
+test('repriseEnvoi only matches the same project and connected board serial number', () => {
+  const interrompu = {
+    projet: 'p1',
+    carte: 'A1',
+    envoyes: ['capteurs.py'],
+    restants: ['main.py'],
+    enCours: null,
+  };
+  assert.equal(
+    repriseEnvoi(interrompu, { projet: { id: 'p1' }, numeroSerie: 'A1', connectee: true }),
+    interrompu,
+  );
+  assert.equal(
+    repriseEnvoi(interrompu, { projet: { id: 'p1' }, numeroSerie: 'A1', connectee: false }),
+    null,
+  );
+  assert.equal(
+    repriseEnvoi(interrompu, { projet: { id: 'p1' }, numeroSerie: 'B2', connectee: true }),
+    null,
+  );
+  assert.equal(
+    repriseEnvoi(interrompu, { projet: { id: 'p2' }, numeroSerie: 'A1', connectee: true }),
+    null,
+  );
+});
+
+test('interrupted send records resume state, and resuming skips already-written files then clears it', async () => {
+  const attente = differee();
+  let bloquer = true;
+  const { carte, dependances, repl, session } = preparerCarte({
+    sortie: BANNIERE,
+    avant: async (action, nom) => {
+      if (bloquer && action === 'ecrire' && nom === 'capteurs.py') await attente.promesse;
+    },
+  });
+  const premier = envoyerSurCarte(PROJET, dependances);
+  await jusqua(() => session.etat.tache?.enCours === 'capteurs.py');
+  await arreterEssai(session);
+  attente.resoudre();
+  await premier;
+  assert.deepEqual(session.etat.envoiInterrompu, {
+    projet: PROJET.id,
+    carte: 'A1',
+    envoyes: ['capteurs.py'],
+    restants: ['main.py'],
+    enCours: null,
+  });
+  assert.ok(
+    repriseEnvoi(session.etat.envoiInterrompu, {
+      projet: PROJET,
+      numeroSerie: carte.numeroSerie,
+      connectee: true,
+    }),
+  );
+
+  // Resume: capteurs.py is already identical on the board, only main.py is written.
+  bloquer = false;
+  repl.journal.length = 0;
+  await envoyerSurCarte(PROJET, dependances);
+  assert.deepEqual(
+    repl.journal.filter((l) => l.startsWith('ecrire ')),
+    ['ecrire main.py'],
+  );
+  assert.equal(session.etat.envoiInterrompu, null);
+});
+
+test('unplugged during send keeps resume info for reconnection on the same board', async () => {
+  const attente = differee();
+  const { carte, dependances, session } = preparerCarte({
+    avant: async (action, nom) => {
+      if (action === 'ecrire' && nom === 'main.py') await attente.promesse;
+    },
+  });
+  const envoi = envoyerSurCarte(PROJET, dependances);
+  await jusqua(() => session.etat.tache?.enCours === 'main.py');
+  carte.etat = { ...carte.etat, connectee: false };
+  signalerPerte(session);
+  attente.resoudre();
+  await envoi;
+  assert.deepEqual(session.etat.envoiInterrompu, {
+    projet: PROJET.id,
+    carte: 'A1',
+    envoyes: ['capteurs.py'],
+    restants: [],
+    enCours: 'main.py',
+  });
+  assert.equal(
+    repriseEnvoi(session.etat.envoiInterrompu, {
+      projet: PROJET,
+      numeroSerie: 'A1',
+      connectee: false,
+    }),
+    null,
+  );
+  const offre = repriseEnvoi(session.etat.envoiInterrompu, {
+    projet: PROJET,
+    numeroSerie: 'A1',
+    connectee: true,
+  });
+  assert.ok(offre);
+  assert.match(TEXTES.envoiReprise(offre), /capteurs\.py/);
+  assert.match(TEXTES.envoiReprise(offre), /main\.py/);
 });

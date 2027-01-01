@@ -99,9 +99,11 @@ export function peutArreterEssai(session) {
   if (reprise) return reprise.etat !== 'annulee';
   if (boucleSeule(session)) return true;
   if (enEchange(session.etat)) {
-    // A deletion is over at once. A send already stopped ends its file.
+    // A deletion is over at once. A send or restore already stopped ends its file.
     if (tache?.type === 'suppression') return false;
-    if (tache?.type === 'envoi') return !session.arretDemande(session.jeton);
+    if (tache?.type === 'envoi' || tache?.type === 'restauration') {
+      return !session.arretDemande(session.jeton);
+    }
   }
   return peutArreter(session.etat) || annulable(session);
 }
@@ -118,10 +120,11 @@ export const sessionOccupee = (etatSession) =>
   carteOccupee({ etatCarte: { occupee: false }, etatSession });
 
 // Closing or reloading the page would cut what is under way: an install (the
-// board would have no firmware left), or a send (a part of the project only).
+// board would have no firmware left), a send or a restore (a part only).
 export const aFinirAvantDeFermer = (etatSession) =>
   etatSession.etape === 'installation' ||
-  (enEchange(etatSession) && etatSession.tache?.type === 'envoi');
+  (enEchange(etatSession) &&
+    (etatSession.tache?.type === 'envoi' || etatSession.tache?.type === 'restauration'));
 
 // Which board buttons can be used. webusb: the browser can reach the board.
 // arretPossible: peutArreterEssai(session).

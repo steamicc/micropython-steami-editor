@@ -61,8 +61,8 @@ export async function lancerTache(
   if (type === 'envoi' ? carteOccupee(etats) : !fichiersPossibles(etats)) {
     return { fin: 'occupe', valeur: null };
   }
-  // The file was chosen on the board of before, which may not be the next one.
-  if (type === 'suppression' && !carte.etat.connectee) {
+  // The file or backup was chosen for the board of before, which may not be the next one.
+  if ((type === 'suppression' || type === 'restauration') && !carte.etat.connectee) {
     session.retenir({ message: null, erreur: TEXTES.actionPerdue });
     return { fin: 'occupe', valeur: null };
   }

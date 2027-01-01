@@ -12,56 +12,180 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { strToU8, unzipSync } from 'fflate';
+import { strToU8, unzipSync, zipSync } from 'fflate';
 import { ErreurDelai } from '@steamicc/board-connection/repl';
-import { lireFichiersCarte, lisible, reparer, zipFichiersCarte } from './sauvegarde.mjs';
+import {
+  lireArchiveCarte,
+  lireFichiersCarte,
+  lisible,
+  lisibleChemin,
+  PROFONDEUR_MAX,
+  reparer,
+  restaurerFichiersCarte,
+  zipFichiersCarte,
+} from './sauvegarde.mjs';
+import { TEXTES } from '../textes/fr.mjs';
 
-// A fake REPL over a fake /flash: { nom: contenu | { dossier: true } }.
-function fauxRepl(flash) {
+// A fake REPL over a fake recursive /flash: { 'path/from/flash': string | Uint8Array | { dossier: true } }.
+function fauxRepl(arbo) {
   const lus = [];
+  const ecrits = [];
+  const fichiers = new Map();
+  const dossiers = new Set();
+  for (const [chemin, v] of Object.entries(arbo)) {
+    if (v?.dossier) {
+      dossiers.add(chemin);
+    } else {
+      fichiers.set(chemin, typeof v === 'string' ? strToU8(v) : v);
+      const parties = chemin.split('/').slice(0, -1);
+      parties.forEach((_, i) => dossiers.add(parties.slice(0, i + 1).join('/')));
+    }
+  }
   return {
     lus,
+    ecrits,
+    fichiers,
+    dossiers,
     executer: async () => ({ erreur: null, arrete: false }),
-    async listerFichiers(dossier) {
-      assert.equal(dossier, '/flash');
-      return Object.entries(flash).map(([nom, v]) => ({
-        nom,
-        taille: v.dossier ? 0 : v.length,
-        dossier: Boolean(v.dossier),
-      }));
+    async listerFichiers(dossier = '/flash') {
+      const prefixe = dossier === '/flash' ? '' : `${dossier.slice('/flash/'.length)}/`;
+      const ici = (n) => n.startsWith(prefixe) && !n.slice(prefixe.length).includes('/');
+      return [
+        ...[...dossiers].filter(ici).map((n) => ({
+          nom: n.slice(prefixe.length),
+          taille: 0,
+          dossier: true,
+        })),
+        ...[...fichiers.entries()]
+          .filter(([n]) => ici(n))
+          .map(([n, o]) => ({
+            nom: n.slice(prefixe.length),
+            taille: o.length,
+            dossier: false,
+          })),
+      ];
     },
     async lireFichier(chemin) {
       lus.push(chemin);
-      return strToU8(flash[chemin.replace('/flash/', '')]);
+      return fichiers.get(chemin.slice('/flash/'.length));
+    },
+    async ecrireFichier(chemin, contenu, options) {
+      const relatif = chemin.slice('/flash/'.length);
+      ecrits.push({ chemin, options });
+      const parties = relatif.split('/').slice(0, -1);
+      if (parties.length && !options?.creerDossiers) throw new Error('ENOENT');
+      parties.forEach((_, i) => dossiers.add(parties.slice(0, i + 1).join('/')));
+      fichiers.set(relatif, typeof contenu === 'string' ? strToU8(contenu) : contenu);
     },
   };
 }
 
-test('names the REPL refuses are not readable', () => {
+test('names and paths the REPL refuses are not readable', () => {
   assert.equal(lisible('main.py'), true);
   assert.equal(lisible('jacdac.mpy'), true);
   assert.equal(lisible('mes notes.txt'), false);
   assert.equal(lisible('donnée.csv'), false);
   assert.equal(lisible('main.py.steami-bak'), false);
   assert.equal(lisible('MAIN.PY.STEAMI-TMP'), false);
+  assert.equal(lisibleChemin('lib/wsen_pads/device.mpy'), true);
+  assert.equal(lisibleChemin('../evil.py'), false);
+  assert.equal(lisibleChemin('lib/mes notes.txt'), false);
+  assert.equal(lisibleChemin('a/'.repeat(PROFONDEUR_MAX) + 'x.py'), false);
 });
 
-test('the files of the root are read, folders and odd names are named', async () => {
+test('files are read recursively including lib/ and subfolders, odd names are named', async () => {
   const repl = fauxRepl({
     'main.py': 'print("°")',
     'pins.py': 'P0 = 0',
-    lib: { dossier: true },
+    'lib/mod.py': 'X = 1',
+    'lib/wsen_pads/device.mpy': Uint8Array.of(0x4d, 0x06),
+    'lib/mon fichier.py': 'x',
+    'donnees/mesures.csv': '1;2',
     'mes notes.txt': 'x',
     'main.py.steami-bak': 'ancien',
+    'lib/mod.py.steami-tmp': 'reste',
+    'dossier vide': { dossier: true },
   });
   const { fichiers, ignores } = await lireFichiersCarte(repl);
+  assert.deepEqual(fichiers.map((f) => f.nom).sort(), [
+    'donnees/mesures.csv',
+    'lib/mod.py',
+    'lib/wsen_pads/device.mpy',
+    'main.py',
+    'pins.py',
+  ]);
+  // Working files are never named; unreadable files and folders keep their relative path.
+  assert.deepEqual(ignores.sort(), ['dossier vide', 'lib/mon fichier.py', 'mes notes.txt']);
+});
+
+test('lireArchiveCarte and restaurerFichiersCarte make a verified round trip', async () => {
+  const source = fauxRepl({
+    'main.py': 'print("°")',
+    'lib/wsen_pads/device.mpy': Uint8Array.of(0x4d, 0x06, 0xff),
+    'donnees/mesures.csv': '1;2\n',
+  });
+  const { fichiers } = await lireFichiersCarte(source);
+  const archive = zipFichiersCarte(fichiers);
+  const lue = lireArchiveCarte(archive);
+  assert.deepEqual(lue.fichiers.map((f) => f.nom).sort(), [
+    'donnees/mesures.csv',
+    'lib/wsen_pads/device.mpy',
+    'main.py',
+  ]);
+  assert.deepEqual(lue.ignores, []);
+
+  // Restore onto a freshly erased board and verify every file & phase.
+  const cible = fauxRepl({});
+  const phases = [];
+  const bilan = await restaurerFichiersCarte(cible, lue.fichiers, {
+    surEtape: ({ phase }) => phases.push(phase),
+  });
+  assert.deepEqual(bilan.manquants, []);
+  assert.deepEqual(bilan.restaures.sort(), [
+    'donnees/mesures.csv',
+    'lib/wsen_pads/device.mpy',
+    'main.py',
+  ]);
+  assert.equal(phases.at(-1), 'verifier');
+  assert.ok(cible.ecrits.every((e) => e.options?.creerDossiers === true));
+  assert.deepEqual(cible.fichiers.get('lib/wsen_pads/device.mpy'), Uint8Array.of(0x4d, 0x06, 0xff));
+});
+
+test('restaurerFichiersCarte reports files missing or truncated during verification', async () => {
+  const cible = fauxRepl({});
+  const originalEcrire = cible.ecrireFichier;
+  cible.ecrireFichier = async (chemin, contenu, options) => {
+    // Simulate silent truncation of one file on the board.
+    const tronque = chemin.endsWith('main.py') ? contenu.slice(0, 1) : contenu;
+    return originalEcrire(chemin, tronque, options);
+  };
+  const bilan = await restaurerFichiersCarte(cible, [
+    { nom: 'main.py', octets: strToU8('print(1)') },
+    { nom: 'lib/a.py', octets: strToU8('x = 1') },
+  ]);
+  assert.deepEqual(bilan.restaures, ['lib/a.py']);
+  assert.deepEqual(bilan.manquants, ['main.py']);
+});
+
+test('lireArchiveCarte ignores invalid entries and refuses empty or corrupt zips', () => {
+  const mixte = zipSync({
+    'lib/ok.mpy': Uint8Array.of(1, 2),
+    '__MACOSX/._ok.mpy': strToU8('x'),
+    '../evil.py': strToU8('x'),
+    'mes notes.txt': strToU8('x'),
+  });
+  const lu = lireArchiveCarte(mixte);
   assert.deepEqual(
-    fichiers.map((f) => f.nom),
-    ['main.py', 'pins.py'],
+    lu.fichiers.map((f) => f.nom),
+    ['lib/ok.mpy'],
   );
-  assert.deepEqual(repl.lus, ['/flash/main.py', '/flash/pins.py']);
-  // The working files of a write are not the student's: not named.
-  assert.deepEqual(ignores, ['lib', 'mes notes.txt']);
+  assert.deepEqual(lu.ignores.sort(), ['../evil.py', 'mes notes.txt']);
+  assert.throws(() => lireArchiveCarte(strToU8('pas un zip')), {
+    message: TEXTES.fichierIllisible,
+  });
+  assert.throws(() => lireArchiveCarte(zipSync({ 'mes notes.txt': strToU8('x') })), {
+    message: TEXTES.carteRestaurationVide,
+  });
 });
 
 test('the zip holds every file as read', async () => {
