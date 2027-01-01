@@ -197,10 +197,17 @@ export async function envoyerSurCarte(projet, dependances) {
         // change the files of the board.
         const { flash } = session.etat;
         noter({ programme: true, depuis: Date.now() });
+        const sources = Object.freeze(
+          surCarte
+            .map((nom) => projet.fichiers.find((f) => f.nom === nom))
+            .filter(Boolean)
+            .map(({ nom, contenu }) => Object.freeze({ nom, contenu })),
+        );
         session.retenir({
           lancement: {
             ...ou,
             fichiers: surCarte,
+            sources,
             enMemoire: false,
             clavier: lisLeClavier(projet.fichiers),
           },

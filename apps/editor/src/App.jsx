@@ -720,6 +720,32 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     exempleVu && !refusEssai(apercu.exemple, 'carte') ? exempleVu : null,
     projet,
   ].find((p) => p && p.id === lancement?.projet);
+  const actionRelancer =
+    erreurAffichee?.fichierModifie && !dansLExemple && projet && projet.id === lancement?.projet
+      ? simulee
+        ? {
+            libelle: TEXTES.erreurRelancer,
+            executer() {
+              essayerDansSimulateur(projet);
+              miseEnPage.donnerFocus('perdu');
+            },
+          }
+        : lancement?.enMemoire
+          ? boutons.essayer && {
+              libelle: TEXTES.erreurRelancer,
+              executer() {
+                essayerSurCarte(projet);
+                miseEnPage.donnerFocus('perdu');
+              },
+            }
+          : boutons.envoyer && {
+              libelle: TEXTES.erreurRelancer,
+              executer() {
+                surCarte.envoyerProjet(projet);
+                miseEnPage.donnerFocus('perdu');
+              },
+            }
+      : null;
   const erreurConsole = erreurAffichee?.nonSimule
     ? {
         ...erreurAffichee,
@@ -738,7 +764,9 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                 },
               },
       }
-    : erreurAffichee;
+    : actionRelancer
+      ? { ...erreurAffichee, action: actionRelancer }
+      : erreurAffichee;
 
   const messagesSimulateur = simulee && (
     <MessagesSimulateur

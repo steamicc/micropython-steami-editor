@@ -845,11 +845,12 @@ export function creerSimulateur({
     dernierOrdre = 'etape';
     analyseur.annuler();
     son.arreter();
-    projet = fichiers.map(({ nom, contenu }) => ({ nom, contenu }));
+    projet = Object.freeze(fichiers.map(({ nom, contenu }) => Object.freeze({ nom, contenu })));
     demande = { reponses: [], pret: null, renoncer: null };
     lancement = Object.freeze({
       projet: id,
       fichiers: fichiers.map((f) => f.nom),
+      sources: projet,
       enMemoire: false,
     });
     oublierSortie();

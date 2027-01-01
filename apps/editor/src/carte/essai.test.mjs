@@ -503,6 +503,7 @@ test('what was run, and where its files are, is kept for its errors', async () =
   assert.deepEqual(session.etat.lancement, {
     projet: 'p1',
     fichiers: ['capteurs.py', 'main.py'],
+    sources: PROJET.fichiers,
     enMemoire: true,
     clavier: false,
     carte: 'A1',
