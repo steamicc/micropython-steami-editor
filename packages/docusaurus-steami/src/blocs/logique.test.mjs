@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 
 import {
   ongletInitial,
+  ongletVise,
   entreeDuManifeste,
   fichierBlocs,
   proprietesEssai,
@@ -17,6 +18,17 @@ test('ongletInitial : « Blocs » par défaut', () => {
 
 test('ongletInitial : #micropython ouvre l’onglet MicroPython', () => {
   assert.equal(ongletInitial('#micropython'), 'micropython');
+});
+
+test('ongletVise : flèches, Début et Fin naviguent en boucle sur les onglets', () => {
+  assert.equal(ongletVise('ArrowRight', 0, 2), 1);
+  assert.equal(ongletVise('ArrowRight', 1, 2), 0);
+  assert.equal(ongletVise('ArrowLeft', 0, 2), 1);
+  assert.equal(ongletVise('ArrowLeft', 1, 2), 0);
+  assert.equal(ongletVise('Home', 1, 2), 0);
+  assert.equal(ongletVise('End', 0, 2), 1);
+  assert.equal(ongletVise('Enter', 0, 2), null);
+  assert.equal(ongletVise('ArrowRight', 0, 0), null);
 });
 
 test('entreeDuManifeste : renvoie l’entrée et le code du sample', () => {

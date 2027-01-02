@@ -7,6 +7,17 @@ export function ongletInitial(hash) {
   return hash === '#micropython' ? 'micropython' : 'blocs';
 }
 
+// Navigation au clavier dans une rangée d'onglets (ARIA APG Tabs) :
+// flèches gauche/droite en boucle, Début et Fin vers les extrémités.
+export function ongletVise(touche, actif, nombre) {
+  if (nombre <= 0) return null;
+  if (touche === 'ArrowRight') return (actif + 1) % nombre;
+  if (touche === 'ArrowLeft') return (actif - 1 + nombre) % nombre;
+  if (touche === 'Home') return 0;
+  if (touche === 'End') return nombre - 1;
+  return null;
+}
+
 // Entrée du manifeste (données de plugins/blocs du site) et code d'un sample
 // (`<page>/<exemple>`) ; un sample absent fait échouer le build avec un message
 // qui dit comment le générer.
