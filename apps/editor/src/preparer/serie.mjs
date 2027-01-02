@@ -276,6 +276,7 @@ export function coordonnerSerie({
   locks = globalThis.navigator?.locks,
   CanalImpl = globalThis.BroadcastChannel,
   fabriqueVerrou = null,
+  delaiRepli = 150,
 } = {}) {
   let canal = null;
   let ferme = false;
@@ -306,31 +307,55 @@ export function coordonnerSerie({
       locks,
       surPromotion: () => surChangement(false),
     });
+  } else if (!CanalImpl) {
+    verrou = { initial: Promise.resolve(false), fermer() {} };
   } else {
     let resoudre;
+    let etabli = false;
+    let minuteur = null;
     const initial = new Promise((resolve) => {
       resoudre = resolve;
     });
+    const conclure = (seule) => {
+      if (etabli) return;
+      etabli = true;
+      clearTimeout(minuteur);
+      minuteur = null;
+      resoudre(seule);
+    };
     let premier = true;
     const v = creerVerrou({
       projetId: ID_VERROU_SERIE,
       CanalImpl,
       surChangement(seule) {
+        // creerVerrou starts optimistically with surChangement(false) before
+        // any 'present' reply arrives over BroadcastChannel: ignore that first
+        // call and keep this tab read-only until ownership is established.
         if (premier) {
           premier = false;
-          resoudre(seule);
+          return;
+        }
+        if (!etabli) {
+          if (seule) conclure(true);
           return;
         }
         surChangement(seule);
       },
     });
-    verrou = { initial, fermer: () => v.fermer() };
+    if (!etabli) minuteur = setTimeout(() => conclure(false), delaiRepli);
+    verrou = {
+      initial,
+      fermer() {
+        conclure(true);
+        v.fermer();
+      },
+    };
   }
 
   const pret = verrou.initial.then((seule) => {
     if (ferme) return seule;
     if (!seule) serie.prendreLaMain();
-    else serie.relire();
+    else if (serie.lectureSeule) serie.relire();
     return seule;
   });
 
@@ -339,6 +364,9 @@ export function coordonnerSerie({
     pret,
     async fermer() {
       ferme = true;
+      // Revoke write access before releasing the lock so a late response from
+      // this controller cannot overwrite changes persisted by the next holder.
+      serie.passerEnLectureSeule();
       canal?.close();
       canal = null;
       await verrou.fermer();

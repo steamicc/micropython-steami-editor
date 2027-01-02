@@ -252,3 +252,134 @@ test('two tabs sharing storage: second tab is read-only, follows live updates, a
   assert.equal(creerSerie(stockage).etat.cartes[0].resultat, 'prete');
   await deux.fermer();
 });
+
+test('old lock holder cannot overwrite storage after closing and handing over the lock', async () => {
+  const stockage = faux();
+  let detenteur = null;
+  const attente = [];
+  let lectureSeuleAvantLiberation = null;
+  const fabriqueVerrou = (_id, surChangement) => {
+    const entree = { surChangement };
+    const occupe = detenteur !== null;
+    if (!occupe) detenteur = entree;
+    else attente.push(entree);
+    return {
+      initial: Promise.resolve(occupe),
+      async fermer() {
+        if (detenteur === entree) {
+          lectureSeuleAvantLiberation = un.serie.lectureSeule;
+          detenteur = attente.shift() ?? null;
+          if (detenteur) detenteur.surChangement(false);
+        }
+      },
+    };
+  };
+
+  const un = coordonnerSerie({ stockage, locks: undefined, CanalImpl: undefined, fabriqueVerrou });
+  assert.equal(await un.pret, false);
+  un.serie.commencer();
+  un.serie.carteBranchee('A1');
+
+  const deux = coordonnerSerie({
+    stockage,
+    locks: undefined,
+    CanalImpl: undefined,
+    fabriqueVerrou,
+  });
+  assert.equal(await deux.pret, true);
+
+  // Controller 1 closes: write permission is revoked BEFORE releasing the lock.
+  await un.fermer();
+  assert.equal(lectureSeuleAvantLiberation, true);
+  assert.equal(un.serie.lectureSeule, true);
+
+  // Controller 2 takes over and marks B2 ready.
+  assert.equal(deux.serie.lectureSeule, false);
+  deux.serie.carteBranchee('B2');
+  deux.serie.noterResultat('B2', { resultat: 'prete', versionsApres: W });
+
+  // A late async response from controller 1 must not clobber B2 in storage.
+  un.serie.noterResultat('A1', { resultat: 'prete', versionsApres: W });
+  un.serie.carteQuittee('A1');
+  un.serie.nouvelleSerie();
+
+  assert.deepEqual(
+    stockage.contenu.cartes.map((c) => [c.numeroSerie, c.resultat]),
+    [
+      ['A1', 'inachevee'],
+      ['B2', 'prete'],
+    ],
+  );
+  await deux.fermer();
+});
+
+test('fallback without Web Locks stays read-only until ownership is established', async () => {
+  const stockage = faux();
+  const ouverts = new Set();
+  class FauxCanalAsynchrone {
+    constructor(nom) {
+      this.nom = nom;
+      this.onmessage = null;
+      ouverts.add(this);
+    }
+    postMessage(data) {
+      const copie = structuredClone(data);
+      for (const autre of [...ouverts]) {
+        if (autre !== this && autre.nom === this.nom) {
+          setTimeout(() => {
+            if (ouverts.has(autre)) autre.onmessage?.({ data: copie });
+          }, 10);
+        }
+      }
+    }
+    close() {
+      ouverts.delete(this);
+    }
+  }
+
+  // Tab 1 opens without Web Locks, waits the fallback window, and starts A1.
+  const un = coordonnerSerie({
+    stockage,
+    locks: undefined,
+    CanalImpl: FauxCanalAsynchrone,
+    delaiRepli: 40,
+  });
+  assert.equal(un.serie.lectureSeule, true);
+  assert.equal(await un.pret, false);
+  assert.equal(un.serie.lectureSeule, false);
+  un.serie.commencer();
+  un.serie.carteBranchee('A1');
+  un.serie.noterEtape('A1', 'micropython');
+
+  // Tab 2 opens while A1 is in progress: must remain read-only while waiting
+  // for Tab 1's async 'present' reply, and must NEVER mark A1 unfinished.
+  const deux = coordonnerSerie({
+    stockage,
+    locks: undefined,
+    CanalImpl: FauxCanalAsynchrone,
+    delaiRepli: 40,
+  });
+  assert.equal(deux.serie.lectureSeule, true);
+  assert.equal(stockage.contenu.cartes[0].resultat, null);
+  assert.equal(await deux.pret, true);
+  assert.equal(deux.serie.lectureSeule, true);
+  assert.equal(stockage.contenu.cartes[0].resultat, null);
+
+  // Tab 1 finishes A1 and closes; Tab 2 is promoted without losing A1.
+  un.serie.noterResultat('A1', { resultat: 'prete', versionsApres: W });
+  await un.fermer();
+  await new Promise((r) => setTimeout(r, 30));
+
+  assert.equal(deux.serie.lectureSeule, false);
+  assert.equal(deux.serie.etat.cartes[0].resultat, 'prete');
+  deux.serie.carteBranchee('B2');
+  deux.serie.noterResultat('B2', { resultat: 'prete', versionsApres: W });
+  assert.deepEqual(
+    stockage.contenu.cartes.map((c) => [c.numeroSerie, c.resultat]),
+    [
+      ['A1', 'prete'],
+      ['B2', 'prete'],
+    ],
+  );
+  await deux.fermer();
+});
