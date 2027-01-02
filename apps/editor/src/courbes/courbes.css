@@ -245,3 +245,11 @@
 .courbes-vide .courbes-vide-autres {
   font-size: 0.8125rem;
 }
+
+@media (pointer: coarse) {
+  .courbes-duree {
+    min-height: var(--cible);
+    min-width: var(--cible);
+    height: auto;
+  }
+}

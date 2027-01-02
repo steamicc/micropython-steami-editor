@@ -1495,3 +1495,26 @@ li.signal-trame {
 .barre-bas:has(> .outils-bas > .choix-vue ~ *) > .onglets-bas {
   height: var(--onglets);
 }
+
+@media (pointer: coarse) {
+  .signal-bits {
+    gap: 4px;
+  }
+
+  .signal-bit button {
+    min-width: var(--cible);
+    height: var(--cible);
+  }
+
+  .analyseur-case,
+  .analyseur-reglages-ligne .analyseur-case,
+  .analyseur-vide .analyseur-case {
+    min-height: var(--cible);
+  }
+
+  .analyseur-champ select,
+  .analyseur-outils .bouton {
+    min-height: var(--cible);
+    height: auto;
+  }
+}

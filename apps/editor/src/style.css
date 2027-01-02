@@ -1187,10 +1187,38 @@ h2.section-titre {
 /* Narrow: Envoyer keeps its icon, with its tooltip. */
 @media (max-width: 909px) {
   .bouton-envoyer {
+    min-width: var(--cible);
+    justify-content: center;
     padding: 0 6px;
   }
 
   .bouton-envoyer span {
     display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .choix-cible,
+  .choix-vue {
+    height: auto;
+    padding: 1px;
+  }
+
+  .choix-cible button,
+  .choix-vue button {
+    min-height: var(--cible);
+    min-width: var(--cible);
+  }
+
+  .fichier-menu-entree {
+    display: flex;
+    align-items: center;
+    min-height: var(--cible);
+    height: auto;
+  }
+
+  .fichier-menu-rang .entree-retirer {
+    min-width: var(--cible);
+    justify-content: center;
   }
 }
