@@ -179,6 +179,13 @@
   font-size: calc(0.8125rem * min(var(--echelle), 1.5));
 }
 
+/* Status feedback under the code follows A- and A+ so students at the back of the
+   room can read « Simulation terminée. » and board progress without crowding the code. */
+[data-presentation] .message-carte {
+  font-size: calc(0.6875rem * var(--echelle));
+  line-height: 1.35;
+}
+
 /* Titles of the sensors, up to twice their size: larger, they take two lines of a
    panel where the cursors need the room. */
 [data-presentation] .simu-reglages h3,

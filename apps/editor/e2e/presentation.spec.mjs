@@ -824,4 +824,23 @@ test.describe('the simulator in mirror', () => {
     await expect(sortie(page)).not.toContainText('ImportError');
     await expect(page.locator('.erreur-titre')).toHaveCount(0);
   });
+
+  test('1366 x 768: Simulation terminée scales with A- and A+ in presentation mode', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto('/');
+    await bouton(page, TEXTES.presentation).click();
+    await bouton(page, TEXTES.essayer).click();
+    const etat = page.locator('.messages-simulateur .message-carte-etat');
+    await expect(etat).toHaveText(TEXTES.simulateurFins.fin, CHARGEMENT);
+    const taille = () => etat.evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+    const defaut = await taille();
+    expect(defaut).toBeGreaterThanOrEqual(20);
+    await bouton(page, TEXTES.textePlus).click();
+    expect(await taille()).toBeGreaterThan(defaut);
+    await bouton(page, TEXTES.texteMoins).click();
+    await bouton(page, TEXTES.texteMoins).click();
+    expect(await taille()).toBeLessThan(defaut);
+  });
 });
