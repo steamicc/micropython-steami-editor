@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Bandeau } from './disposition/Bandeau.jsx';
 import { Disposition } from './disposition/Disposition.jsx';
 import { Messages } from './disposition/Messages.jsx';
@@ -15,7 +15,6 @@ import { BoutonsCarte } from './carte/BoutonsCarte.jsx';
 import { Console } from './carte/Console.jsx';
 import { Encart } from './carte/Encart.jsx';
 import { MessagesCarte } from './carte/MessagesCarte.jsx';
-import { ModulesJacdac } from './carte/ModulesJacdac.jsx';
 import { Aide, ID_CARTE, PastilleCarte } from './carte/PanneauCarte.jsx';
 import { SectionCarte } from './carte/SectionCarte.jsx';
 import {
@@ -34,10 +33,7 @@ import { DialoguesFichiers } from './code/DialoguesFichiers.jsx';
 import { Editeur } from './code/Editeur.jsx';
 import { ID_VOLET_CODE, Onglets, idOnglet } from './code/Onglets.jsx';
 import { PanneauFichiers } from './code/PanneauFichiers.jsx';
-import { Courbes } from './courbes/Courbes.jsx';
 import { DUREE_DEFAUT } from '@steamicc/board-connection/courbes-trace';
-import { Analyseur } from './analyseur/Analyseur.jsx';
-import { OngletAnalyseur } from './analyseur/OngletAnalyseur.jsx';
 import { ECHANTILLONS_DEFAUT, FREQUENCE_DEFAUT } from './analyseur/script.mjs';
 import { Apercu } from './exemples/Apercu.jsx';
 import { avisCopie, projetApercu, refusEssai } from './exemples/apercu.mjs';
@@ -49,7 +45,7 @@ import { FICHIER_PRINCIPAL, estPython } from './projet/projet.mjs';
 import { creerAdresse } from './adresse.mjs';
 import { creerChangement } from './projet/changement.mjs';
 import { useProjet } from './projet/useProjet.js';
-import { Preparer, peutQuitterPreparer, usePreparationEnCours } from './preparer/Preparer.jsx';
+import { peutQuitterPreparer, usePreparationEnCours } from './preparer/etat.js';
 import { MessageInsertion } from './reference/MessageInsertion.jsx';
 import { PanneauReference } from './reference/PanneauReference.jsx';
 import { useReference } from './reference/useReference.js';
@@ -64,8 +60,23 @@ import { useCible } from './simulateur/useCible.js';
 import { useMiroir } from './simulateur/useMiroir.js';
 import { useSimulateur } from './simulateur/useSimulateur.js';
 import { telechargerOctets } from '@steamicc/board-connection/telechargement';
-import { useSuiviDuPas } from './analyseur/PasAPas.jsx';
+import { useSuiviDuPas } from './analyseur/suiviDuPas.js';
 import { TEXTES } from './textes/fr.mjs';
+
+// Views and secondary tabs loaded on demand, so the initial bundle stays lean.
+const Preparer = lazy(() =>
+  import('./preparer/Preparer.jsx').then((m) => ({ default: m.Preparer })),
+);
+const Analyseur = lazy(() =>
+  import('./analyseur/Analyseur.jsx').then((m) => ({ default: m.Analyseur })),
+);
+const OngletAnalyseur = lazy(() =>
+  import('./analyseur/OngletAnalyseur.jsx').then((m) => ({ default: m.OngletAnalyseur })),
+);
+const Courbes = lazy(() => import('./courbes/Courbes.jsx').then((m) => ({ default: m.Courbes })));
+const ModulesJacdac = lazy(() =>
+  import('./carte/ModulesJacdac.jsx').then((m) => ({ default: m.ModulesJacdac })),
+);
 
 // The messages under the header.
 const SELECTEUR_MESSAGES = '.avis, .alerte, .lecture-seule, .conseil';
@@ -85,14 +96,16 @@ function AnalyseurDe({ simulateur, ...proprietes }) {
     vue === 'spi' ? simulateur.echangesSpi : null,
   );
   return (
-    <OngletAnalyseur
-      {...proprietes}
-      {...{ echanges, messages, jacdac, spi }}
-      lancement={simulateur.lancement}
-      // The simulator tells a change of its settings to the application, which renders this.
-      fil={simulateur.reglage('filP14P15')}
-      onFil={(valeur) => simulateur.regler('filP14P15', valeur)}
-    />
+    <Suspense fallback={null}>
+      <OngletAnalyseur
+        {...proprietes}
+        {...{ echanges, messages, jacdac, spi }}
+        lancement={simulateur.lancement}
+        // The simulator tells a change of its settings to the application, which renders this.
+        fil={simulateur.reglage('filP14P15')}
+        onFil={(valeur) => simulateur.regler('filP14P15', valeur)}
+      />
+    </Suspense>
   );
 }
 
@@ -112,7 +125,9 @@ export function App() {
   // editor first shows. Above the views too: a choice holds until the next connection.
   const [visee, setVisee] = useState(null);
   return vue === 'preparer' ? (
-    <Preparer />
+    <Suspense fallback={null}>
+      <Preparer />
+    </Suspense>
   ) : (
     <VueEditeur
       adresse={adresse}
@@ -1088,17 +1103,23 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                 />
               }
               courbes={
-                <Courbes
-                  key={cible}
-                  courbes={sortieVue.courbes}
-                  nomProjet={projet?.nom ?? ''}
-                  duree={dureeCourbes}
-                  onDuree={setDureeCourbes}
-                  pause={pausesCourbes[cible]}
-                  onPause={(pause) => setPausesCourbes((p) => ({ ...p, [cible]: pause }))}
-                />
+                <Suspense fallback={null}>
+                  <Courbes
+                    key={cible}
+                    courbes={sortieVue.courbes}
+                    nomProjet={projet?.nom ?? ''}
+                    duree={dureeCourbes}
+                    onDuree={setDureeCourbes}
+                    pause={pausesCourbes[cible]}
+                    onPause={(pause) => setPausesCourbes((p) => ({ ...p, [cible]: pause }))}
+                  />
+                </Suspense>
               }
-              modules={<ModulesJacdac etatCarte={etatCarte} etatSession={etatSession} />}
+              modules={
+                <Suspense fallback={null}>
+                  <ModulesJacdac etatCarte={etatCarte} etatSession={etatSession} />
+                </Suspense>
+              }
               analyseur={
                 <AnalyseurDe
                   simulateur={simulateur}
@@ -1146,15 +1167,17 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                     onArreter: simulateur.arreter,
                   }}
                   libre={
-                    <Analyseur
-                      key={cible}
-                      {...analyseurVu}
-                      reglages={reglagesAnalyseur[cible]}
-                      onReglages={(reglages) =>
-                        setReglagesAnalyseur((tous) => ({ ...tous, [cible]: reglages }))
-                      }
-                      nomProjet={projet?.nom ?? ''}
-                    />
+                    <Suspense fallback={null}>
+                      <Analyseur
+                        key={cible}
+                        {...analyseurVu}
+                        reglages={reglagesAnalyseur[cible]}
+                        onReglages={(reglages) =>
+                          setReglagesAnalyseur((tous) => ({ ...tous, [cible]: reglages }))
+                        }
+                        nomProjet={projet?.nom ?? ''}
+                      />
+                    </Suspense>
                   }
                 />
               }

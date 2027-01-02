@@ -25,7 +25,8 @@ import { TEXTES } from '../textes/fr.mjs';
 import { CarteEnCours } from './CarteEnCours.jsx';
 import { Recapitulatif } from './Recapitulatif.jsx';
 import { creerCopiesZone } from './copiesZone.mjs';
-import { abonnerPreparation, course, parcours, preparationEnCours } from './course.mjs';
+import { course, parcours } from './course.mjs';
+import { peutQuitterPreparer, usePreparationEnCours } from './etat.js';
 import { pastillePreparation, preparerCarte, vueInitiale } from './preparation.mjs';
 import { CLE_SERIE, coordonnerSerie, stockageLocal } from './serie.mjs';
 
@@ -114,17 +115,8 @@ function oublierRepl() {
 const occupee = () =>
   course.etat.active || pileOccupee(parcours.etat) || carte.etat.occupee || editeurOccupe();
 
-// For the editor (App.jsx): its board actions wait.
-export const usePreparationEnCours = () =>
-  useSyncExternalStore(abonnerPreparation, preparationEnCours, () => false);
-
-// Leaving #preparer (App.jsx, on a change of the address): never during an
-// installation; otherwise only once confirmed, the board left « inachevée ».
-export function peutQuitterPreparer() {
-  if (!course.etat.active) return true;
-  if (course.etat.installation || pileOccupee(parcours.etat)) return false;
-  return window.confirm(TEXTES.quitterPreparation);
-}
+// Re-exported for callers that import them beside Preparer.
+export { peutQuitterPreparer, usePreparationEnCours };
 
 export function Preparer() {
   const liaison = useCarte();
