@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Icone } from '../interface/Icone.jsx';
 import { TEXTES } from '../textes/fr.mjs';
 import { NomProjet } from './NomProjet.jsx';
@@ -109,7 +110,7 @@ export const idBascule = (panneau) => `bascule-${panneau}`;
 // avecDroite: the simulator has its place on the right; a tab at the bottom otherwise.
 // presentation: usePresentation(). programme: Essayer, Arrêter, Envoyer, or null;
 // carte, aide: the boxes that open.
-export function Bandeau({
+export const Bandeau = memo(function Bandeau({
   presentation,
   visibles,
   avecDroite,
@@ -204,4 +205,4 @@ export function Bandeau({
       </div>
     </header>
   );
-}
+});

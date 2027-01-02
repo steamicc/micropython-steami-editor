@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { memo, useRef } from 'react';
 import { ongletVise } from './clavierOnglets.mjs';
 import { ONGLETS_GAUCHE } from './preferences.mjs';
 import { TEXTES } from '../textes/fr.mjs';
@@ -14,7 +14,13 @@ const ID_VOLET = 'volet-gauche';
 // The left panel: the files, the examples or the reference, with the same tabs as the bottom
 // panel (PanneauBas.jsx). Only the active one is mounted; what they show lives
 // above the layout.
-export function PanneauGauche({ onglet, onChoisir, fichiers, exemples, reference }) {
+export const PanneauGauche = memo(function PanneauGauche({
+  onglet,
+  onChoisir,
+  fichiers,
+  exemples,
+  reference,
+}) {
   const volets = { fichiers, exemples, reference };
   const liste = useRef(null);
 
@@ -61,4 +67,4 @@ export function PanneauGauche({ onglet, onChoisir, fichiers, exemples, reference
       </div>
     </aside>
   );
-}
+});
