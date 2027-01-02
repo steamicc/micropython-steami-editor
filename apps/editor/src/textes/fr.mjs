@@ -1095,6 +1095,8 @@ export const TEXTES = {
   analyseurRepereA: 'A',
   analyseurRepereB: 'B',
   analyseurRepere: (nom) => `Repère ${nom}`,
+  analyseurReperePrecedent: (nom) => `Reculer le repère ${nom}`,
+  analyseurRepereSuivant: (nom) => `Avancer le repère ${nom}`,
   analyseurRepereAbsent: 'non placé',
   // What a screen reader says of a cursor, after its time.
   analyseurRepereChange: (broche, niveau) => `${broche} passe à ${niveau}`,
@@ -1102,7 +1104,7 @@ export const TEXTES = {
   analyseurRepereEcart: (autre, duree) => `écart avec ${autre} : ${duree}`,
   analyseurNiveau: (repere, niveau) => `${repere} = ${niveau}`,
   analyseurAide:
-    'Cliquer sur les chronogrammes pour placer A, Maj+clic pour B. Au clavier, sur A ou B : flèches, ou Maj+flèches pour aller au front suivant ou précédent.',
+    'Cliquer ou glisser sur les chronogrammes pour placer le repère actif (A ou B, ou Maj+clic pour B). Au clavier : flèches, ou Maj+flèches vers le front suivant ou précédent.',
   // frequence: null when nothing changes between A and B.
   analyseurMesure: (duree, frequence) =>
     frequence
