@@ -244,8 +244,12 @@
 }
 
 .encart:focus {
-  outline: 2px solid var(--ifm-color-primary);
+  outline: 2px solid var(--ifm-color-primary-darkest);
   outline-offset: 2px;
+}
+
+[data-theme='dark'] .encart:focus {
+  outline-color: var(--ifm-color-primary);
 }
 
 .encart p {
