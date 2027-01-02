@@ -61,7 +61,10 @@ async function renommer(page, nom) {
 }
 
 async function nombreDeProjets(page, n) {
-  await page.getByRole('navigation').getByRole('button', { name: TEXTES.ouvrir }).click();
+  await page
+    .getByRole('group', { name: TEXTES.projetActions })
+    .getByRole('button', { name: TEXTES.ouvrir })
+    .click();
   const liste = page.getByRole('dialog', { name: TEXTES.ouvrirTitre });
   await expect(liste.locator('.projet-ligne')).toHaveCount(n);
   await liste.getByRole('button', { name: TEXTES.fermer }).click();
@@ -82,10 +85,13 @@ test('an example chosen shows its header and its code, which cannot be changed',
   await expect(zone).toContainText(`${TEXTES.exempleMateriel} ${montre.materiel}`);
   await expect(zone).toContainText(`, sur le ${montre.lien.site}`);
   await expect(zone).toContainText(TEXTES.exempleLectureSeule);
-  const lien = zone.getByRole('link', { name: montre.lien.page, exact: true });
+  const lien = zone.getByRole('link', {
+    name: `${montre.lien.page} ${TEXTES.nouvelOnglet}`,
+    exact: true,
+  });
   await expect(lien).toHaveAttribute('href', montre.lien.url);
   await expect(lien).toHaveAttribute('target', '_blank');
-  await expect(lien).toHaveAttribute('rel', 'noopener');
+  await expect(lien).toHaveAttribute('rel', 'noopener noreferrer');
 
   await expect(codeApercu(page)).toContainText('from steami import Screen');
   await expect(codeApercu(page)).toHaveAttribute('contenteditable', 'false');
@@ -178,7 +184,10 @@ test('« Revenir » to the project already shown: the shortcuts still answer', a
   const revenir = bouton(page, TEXTES.exempleRevenir('Mon projet'));
   await expect(revenir).toBeVisible();
   // Back by the list of the projects: the notice stays.
-  await page.getByRole('navigation').getByRole('button', { name: TEXTES.ouvrir }).click();
+  await page
+    .getByRole('group', { name: TEXTES.projetActions })
+    .getByRole('button', { name: TEXTES.ouvrir })
+    .click();
   const liste = page.getByRole('dialog', { name: TEXTES.ouvrirTitre });
   await liste
     .locator('.projet-ligne', { hasText: 'Mon projet' })

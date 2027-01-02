@@ -382,7 +382,7 @@ export function ActionsProjet({
   const sansProjet = !projet;
   return (
     <>
-      <nav className="projet-actions" aria-label={TEXTES.projetActions}>
+      <div className="projet-actions" role="group" aria-label={TEXTES.projetActions}>
         <BoutonIcone
           icone="nouveau"
           nom={TEXTES.nouveau}
@@ -410,7 +410,7 @@ export function ActionsProjet({
           disabled={sansProjet}
           onClick={partage ? () => setPartageOuvert(true) : partager}
         />
-      </nav>
+      </div>
       {liste && (
         <ListeProjets
           idAffiche={projet?.id}

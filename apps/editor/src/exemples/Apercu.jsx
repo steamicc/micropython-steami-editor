@@ -85,8 +85,9 @@ function Presentation({ exemple, principal, variantes, cible, onVersion }) {
       )}
       <p className="apercu-detail">
         <strong>{TEXTES.exempleLien}</strong>{' '}
-        <a href={exemple.lien.url} target="_blank" rel="noopener">
+        <a href={exemple.lien.url} target="_blank" rel="noopener noreferrer">
           {exemple.lien.page}
+          <span className="sr-seul"> {TEXTES.nouvelOnglet}</span>
         </a>
         {TEXTES.exempleSite(exemple.lien.site)}
       </p>

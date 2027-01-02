@@ -58,9 +58,10 @@ function LienInformation() {
       className="partage-information"
       href="partage-et-donnees.html"
       target="_blank"
-      rel="noopener"
+      rel="noopener noreferrer"
     >
       {T.information}
+      <span className="sr-seul"> {TEXTES.nouvelOnglet}</span>
     </a>
   );
 }

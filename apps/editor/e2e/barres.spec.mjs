@@ -667,7 +667,10 @@ test('700 px: another project opened closes the panel, the focus goes to its cod
   await expect(code(page)).toContainText('ecran');
   await expect(code(page)).toBeFocused();
   await basculeGauche(page).click();
-  await page.getByRole('navigation').getByRole('button', { name: TEXTES.ouvrir }).click();
+  await page
+    .getByRole('group', { name: TEXTES.projetActions })
+    .getByRole('button', { name: TEXTES.ouvrir })
+    .click();
   await page.locator('.projet-ouvrir').last().click();
   await expect(code(page)).toHaveText('x = 1');
   await expect(dessus(page)).toHaveCount(0);

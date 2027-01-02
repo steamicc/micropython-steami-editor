@@ -340,6 +340,7 @@ export const TEXTES = {
   aideEssayerDonnees:
     'Sur la carte, si le projet contient un fichier .txt, .json ou .csv, le programme lit et écrit ses fichiers en mémoire, comme la console ensuite : un fichier écrit ainsi disparaît aussi au redémarrage.',
   reglesUdev: 'Linux : accès à la carte (wiki, nouvel onglet)',
+  nouvelOnglet: '(nouvel onglet)',
   progressionInstallation: 'Progression de l’installation',
   // The dialog that offers to install MicroPython, for « Essayer » and for « Envoyer sur la carte ».
   // By what is known of the board: no answer, an older version, a program that restarts in a loop.
