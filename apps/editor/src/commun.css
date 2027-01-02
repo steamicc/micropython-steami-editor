@@ -2,6 +2,7 @@
    the fonts and the sizes, and the classes that the board and its settings share with the
    editor. Before the other sheets. */
 :root {
+  color-scheme: light;
   --fond: #f4f5f7;
   --surface: #ffffff;
   --surface-douce: #eef0f3;
@@ -48,6 +49,20 @@ body {
   background: var(--fond);
   font-family: var(--police);
   font-size: 0.875rem;
+  color: var(--encre);
+}
+
+a {
+  text-underline-offset: 2px;
+}
+
+input,
+textarea {
+  caret-color: var(--encre);
+}
+
+::selection {
+  background: var(--accent-fond);
   color: var(--encre);
 }
 

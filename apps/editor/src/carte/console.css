@@ -178,12 +178,15 @@
 
 /* 3 lines, before the field below takes more than one. */
 .console-sortie {
+  color-scheme: dark;
   flex: 1 1 66px;
   min-height: 0;
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--console-inactif) var(--console-fond);
   padding: 6px 10px;
   background: var(--console-fond);
   color: var(--console-encre);
@@ -202,6 +205,7 @@
 /* The line typed for the board, under its output */
 
 .saisie {
+  color-scheme: dark;
   flex: 0 1000 auto;
   min-height: var(--cible);
   display: flex;
@@ -252,6 +256,7 @@
   border: 0;
   background: none;
   color: inherit;
+  caret-color: var(--console-encre);
   font: inherit;
   line-height: 18px;
   resize: none;

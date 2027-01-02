@@ -249,6 +249,7 @@
   overflow-x: auto;
   list-style: none;
   scrollbar-width: thin;
+  scrollbar-color: var(--bordure-champ) var(--surface);
 }
 
 .signal-case {
