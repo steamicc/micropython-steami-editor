@@ -293,7 +293,7 @@ export function coordonnerSerie({
   }
 
   let verrou;
-  const exclusiviteInconnue = !fabriqueVerrou && !locks;
+  let exclusiviteInconnue = !fabriqueVerrou && !locks;
   const surChangement = (seule) => {
     if (ferme) return;
     if (seule) serie.passerEnLectureSeule();
@@ -307,6 +307,10 @@ export function coordonnerSerie({
       projetId: ID_VERROU_SERIE,
       locks,
       surPromotion: () => surChangement(false),
+      lectureSeuleSiEchec: true,
+      surEchec: () => {
+        exclusiviteInconnue = true;
+      },
     });
   } else {
     // Without Web Locks, absence of a reply from another tab is indeterminate:
@@ -324,7 +328,9 @@ export function coordonnerSerie({
   return {
     serie,
     pret,
-    exclusiviteInconnue,
+    get exclusiviteInconnue() {
+      return exclusiviteInconnue;
+    },
     async fermer() {
       ferme = true;
       // Revoke write access before releasing the lock so a late response from

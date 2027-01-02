@@ -389,3 +389,39 @@ test('without Web Locks, absence of exclusivity keeps the series read-only and n
   assert.equal(sansCanal.serie.lectureSeule, true);
   await sansCanal.fermer();
 });
+
+test('when Web Locks rejects or throws SecurityError, the series stays read-only and never writes', async () => {
+  for (const locksRefuses of [
+    { request: () => Promise.reject(new DOMException('denied', 'SecurityError')) },
+    {
+      request() {
+        throw new DOMException('denied', 'SecurityError');
+      },
+    },
+  ]) {
+    const stockage = faux({
+      version: 1,
+      commencee: true,
+      enCours: 'A1',
+      cartes: [
+        {
+          numeroSerie: 'A1',
+          avant: { daplink: null, pile: null, micropython: null, revision: null },
+          apres: { daplink: null, pile: null, micropython: null, revision: null },
+          resultat: null,
+          raison: null,
+          etape: 'micropython',
+          installees: [],
+        },
+      ],
+    });
+    const c = coordonnerSerie({ stockage, locks: locksRefuses, CanalImpl: null });
+    assert.equal(await c.pret, true);
+    assert.equal(c.exclusiviteInconnue, true);
+    assert.equal(c.serie.lectureSeule, true);
+    assert.equal(c.serie.carteBranchee('B2'), null);
+    assert.equal(stockage.contenu.cartes.length, 1);
+    assert.equal(stockage.contenu.cartes[0].resultat, null);
+    await c.fermer();
+  }
+});
