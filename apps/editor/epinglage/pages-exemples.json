@@ -510,6 +510,11 @@
     "page": "Liaisons série (UART)",
     "site": "wiki STeaMi"
   },
+  "communication/fizziq": {
+    "url": "https://wiki.steami.cc/docs/software/pour-la-classe/exao",
+    "page": "Expérimenter avec la carte (ExAO)",
+    "site": "wiki STeaMi"
+  },
   "communication/i2c-externe": {
     "url": "https://wiki.steami.cc/docs/software/micropython/explorer/broches/i2c#bus-externe-i2c3--stemma-qt-et-qwiic",
     "page": "Bus externe (I2C3) : STEMMA QT et Qwiic",
