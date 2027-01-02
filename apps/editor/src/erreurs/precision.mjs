@@ -27,6 +27,7 @@ const COMPOSES = new Set([
   'MatchClause',
 ]);
 const CORPS = new Set(['Body', 'MatchBody']);
+const LITTERAUX = new Set(['String', 'FormatString']);
 
 const fichierDe = ({ fichier }, fichiers) => fichiers.find(({ nom }) => nom === fichier);
 const normaliser = (texte) => texte.replace(/\r\n?/g, '\n');
@@ -73,7 +74,8 @@ function aErreurDans(arbre, de, a) {
   return erreur;
 }
 
-// Extracts a normalized header for a Lezer Body/MatchBody node, skipping comments.
+// Extracts a normalized header for a Lezer Body/MatchBody node, skipping comments
+// and normalizing whitespace only outside string literals.
 // Returns null if the header contains a syntax error or cannot be determined.
 function enteteBloc(texte, arbre, noeudBloc) {
   const parent = noeudBloc.parent;
@@ -84,26 +86,38 @@ function enteteBloc(texte, arbre, noeudBloc) {
   if (prev) debut = prev.to;
   const fin = noeudBloc.from;
   if (fin <= debut || aErreurDans(arbre, debut, fin)) return null;
-  const commentaires = [];
+  const zones = [];
   arbre.iterate({
     from: debut,
     to: fin,
     enter(n) {
-      if (n.name === 'Comment') {
-        commentaires.push([Math.max(n.from, debut), Math.min(n.to, fin)]);
+      if (n.name === 'Comment' || LITTERAUX.has(n.name)) {
+        zones.push({
+          de: Math.max(n.from, debut),
+          a: Math.min(n.to, fin),
+          litteral: LITTERAUX.has(n.name),
+        });
         return false;
       }
       return undefined;
     },
   });
-  let brut = '';
+  let entete = '';
+  const ajouterSyntaxe = (morceau) => {
+    const normalise = morceau.replace(/\s+/g, ' ');
+    if (!normalise) return;
+    if (entete.endsWith(' ') && normalise.startsWith(' ')) entete += normalise.slice(1);
+    else entete += normalise;
+  };
   let curseur = debut;
-  for (const [de, a] of commentaires) {
-    if (de > curseur) brut += texte.slice(curseur, de);
+  for (const { de, a, litteral } of zones) {
+    if (de > curseur) ajouterSyntaxe(texte.slice(curseur, de));
+    if (litteral) entete += texte.slice(de, a);
+    else if (entete && !entete.endsWith(' ')) entete += ' ';
     curseur = Math.max(curseur, a);
   }
-  if (curseur < fin) brut += texte.slice(curseur, fin);
-  const entete = brut.replace(/\s+/g, ' ').trim();
+  if (curseur < fin) ajouterSyntaxe(texte.slice(curseur, fin));
+  entete = entete.trim();
   if (!entete) return null;
   return `${parent.name}:${entete}`;
 }

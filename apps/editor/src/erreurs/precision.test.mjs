@@ -226,6 +226,24 @@ test('recalerLigne: exact, shifted after insertion, modified, and disambiguated 
     recalerLigne(multiligneAvant, 'if (\n    capteur_actif\n    print(mesure)\n', 4),
     { etat: 'ambigue', ligne: null },
   );
+
+  // Whitespace inside Python string literals must be preserved in block headers.
+  assert.deepEqual(
+    recalerLigne(
+      'if etat == "a  b":\n    print(mesure)\nif etat == "a b":\n    pass\n',
+      'if etat == "a  b":\n    pass\nif etat == "a b":\n    print(mesure)\n',
+      2,
+    ),
+    { etat: 'ambigue', ligne: null },
+  );
+  assert.deepEqual(
+    recalerLigne(
+      'if etat == f"a  {x}":\n    print(mesure)\nif etat == f"a {x}":\n    pass\n',
+      'if etat == f"a  {x}":\n    pass\nif etat == f"a {x}":\n    print(mesure)\n',
+      2,
+    ),
+    { etat: 'ambigue', ligne: null },
+  );
 });
 
 test('recalerLien: aligns a refined syntax line from the executed snapshot onto the edited file', async () => {
