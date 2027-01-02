@@ -10,7 +10,7 @@
 }
 
 .bouton-texte {
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 700;
 }
 
@@ -51,7 +51,7 @@
 [data-presentation] .bouton,
 [data-presentation] .bouton-texte,
 [data-presentation] .etat-carte {
-  font-size: calc(13px * var(--barre));
+  font-size: calc(0.8125rem * var(--barre));
 }
 
 /* Whatever the width and the font, no button of the bar off screen (Présentation is the
@@ -90,7 +90,7 @@
 
 [data-presentation] .console-sortie,
 [data-presentation] .saisie {
-  font-size: calc(13px * var(--echelle));
+  font-size: calc(0.8125rem * var(--echelle));
 }
 
 [data-presentation] .console-sortie,
@@ -102,7 +102,7 @@
    keeps it on its line, without a scrollbar. */
 [data-presentation] .saisie-champ::placeholder {
   font-family: var(--police);
-  font-size: 16px;
+  font-size: 1rem;
 }
 
 /* The state of the board, as its dot: its text, cut at these sizes, stays for screen
@@ -147,11 +147,11 @@
 }
 
 [data-presentation] .console-note {
-  font-size: calc(12px * var(--echelle));
+  font-size: calc(0.75rem * var(--echelle));
 }
 
 [data-presentation] .simu-reglages {
-  font-size: calc(13px * var(--echelle));
+  font-size: calc(0.8125rem * var(--echelle));
 }
 
 /* At these sizes a name, a cursor and a value do not share one row, on the right as
@@ -176,7 +176,7 @@
 /* The caption of the mirror, up to 1.5 times its size: on one line, the sensors keep
    their room under the screen. */
 [data-presentation] .simu-reglages .simu-miroir {
-  font-size: calc(13px * min(var(--echelle), 1.5));
+  font-size: calc(0.8125rem * min(var(--echelle), 1.5));
 }
 
 /* Titles of the sensors, up to twice their size: larger, they take two lines of a
@@ -184,16 +184,16 @@
 [data-presentation] .simu-reglages h3,
 [data-presentation] .simu-ajouter,
 [data-presentation] .simu-deplier {
-  font-size: calc(12px * min(var(--echelle), 2));
+  font-size: calc(0.75rem * min(var(--echelle), 2));
 }
 
 /* As the buttons of the bar. MenuActions.jsx knows this height too. */
 [data-presentation] .fichier-menu-entree {
   height: calc(32px * var(--barre));
-  font-size: calc(13px * var(--barre));
+  font-size: calc(0.8125rem * var(--barre));
 }
 
 [data-presentation] .fichier-menu-titre,
 [data-presentation] .simu-utile {
-  font-size: calc(12px * var(--barre));
+  font-size: calc(0.75rem * var(--barre));
 }

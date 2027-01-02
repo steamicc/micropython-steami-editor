@@ -1,5 +1,6 @@
 import { useContext, useMemo, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import './courbes.css';
 import { csvDesCourbes } from '@steamicc/board-connection/courbes-csv';
 import { figuresDesCourbes } from '@steamicc/board-connection/courbes-figures';
 import { DUREES, fenetre } from '@steamicc/board-connection/courbes-trace';

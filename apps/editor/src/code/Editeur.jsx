@@ -35,13 +35,19 @@ import {
   poserProchaine,
 } from './observee.mjs';
 
-// Colors of the mockup.
+// Syntax colours read from semantic tokens (tokens.css) so light and dark themes stay in sync.
 const COLORATION = HighlightStyle.define([
-  { tag: [tags.keyword, tags.controlKeyword, tags.moduleKeyword], color: '#7C3AED' },
-  { tag: [tags.string, tags.special(tags.string)], color: '#047857' },
-  { tag: [tags.number, tags.bool, tags.null], color: '#B45309' },
-  { tag: [tags.function(tags.variableName), tags.function(tags.propertyName)], color: '#1D4ED8' },
-  { tag: tags.comment, color: '#6B7280' },
+  {
+    tag: [tags.keyword, tags.controlKeyword, tags.moduleKeyword],
+    color: 'var(--syntaxe-mot-cle)',
+  },
+  { tag: [tags.string, tags.special(tags.string)], color: 'var(--syntaxe-chaine)' },
+  { tag: [tags.number, tags.bool, tags.null], color: 'var(--syntaxe-nombre)' },
+  {
+    tag: [tags.function(tags.variableName), tags.function(tags.propertyName)],
+    color: 'var(--syntaxe-fonction)',
+  },
+  { tag: tags.comment, color: 'var(--syntaxe-commentaire)' },
 ]);
 
 // The app shortcuts (Ctrl+B, Ctrl+J) are heard by the container
@@ -104,11 +110,11 @@ const ligneErreur = StateField.define({
 const THEME = EditorView.theme({
   '&': {
     height: '100%',
-    fontSize: 'calc(13.5px * var(--echelle, 1))',
-    backgroundColor: '#ffffff',
-    color: '#15171c',
+    fontSize: 'calc(0.84375rem * var(--echelle, 1))',
+    backgroundColor: 'var(--surface)',
+    color: 'var(--encre)',
   },
-  '&.cm-focused': { outline: '2px solid #916700', outlineOffset: '-2px' },
+  '&.cm-focused': { outline: '2px solid var(--accent-texte)', outlineOffset: '-2px' },
   '.cm-scroller': {
     fontFamily: "'JetBrains Mono', ui-monospace, monospace",
     // What is typed, as typed: != is not one sign.
@@ -116,19 +122,18 @@ const THEME = EditorView.theme({
     lineHeight: 'calc(22px * var(--echelle, 1))',
   },
   // At the end, the room of « Erreur ligne N », which lies over the code.
-  '.cm-content': { padding: '4px 0 calc(var(--cible) + 12px)' },
+  '.cm-content': { padding: '4px 0 calc(var(--cible) + 12px)', caretColor: 'var(--encre)' },
   '.cm-gutters': {
-    backgroundColor: '#fafbfc',
-    // 4.7:1 on this background (the mockup's #9aa1ad gave 2.5:1).
-    color: '#6b7280',
-    borderRight: '1px solid #eef0f3',
+    backgroundColor: 'var(--surface-subtile)',
+    color: 'var(--syntaxe-commentaire)',
+    borderRight: '1px solid var(--surface-douce)',
   },
   // On the left, the room of the mark of a mistake: it moves nothing when it comes.
   '.cm-lineNumbers .cm-gutterElement': { paddingLeft: '1.2em' },
-  // See-through: the selection is drawn under the lines. #fffbeb, and #fde8e8 below, on white.
-  '.cm-activeLine': { backgroundColor: 'rgb(255 235 155 / 20%)' },
-  '.cm-activeLineGutter': { backgroundColor: '#fff5cc', color: '#5b6270' },
-  '.cm-ligne-erreur': { backgroundColor: 'rgb(235 25 25 / 10%)' },
+  // See-through: the selection is drawn under the lines.
+  '.cm-activeLine': { backgroundColor: 'var(--code-ligne-active)' },
+  '.cm-activeLineGutter': { backgroundColor: 'var(--accent-fond)', color: 'var(--gris)' },
+  '.cm-ligne-erreur': { backgroundColor: 'var(--code-ligne-erreur)' },
 });
 
 // « Erreur ligne N » lies over the end of the code: the line being written does not stay

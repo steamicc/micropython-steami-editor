@@ -1,0 +1,247 @@
+/* The curves of the values printed */
+
+.courbes {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+}
+
+.courbes-barre {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.courbes-durees {
+  display: flex;
+  margin-right: 6px;
+  border: 1px solid var(--bordure-champ);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.courbes-duree {
+  height: calc(var(--cible) - 4px);
+  padding: 0 8px;
+  border: 0;
+  background: var(--surface);
+  color: var(--encre);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.courbes-duree + .courbes-duree {
+  border-left: 1px solid var(--bordure-champ);
+}
+
+.courbes-duree[aria-pressed='true'] {
+  background: var(--accent-fond);
+  font-weight: 600;
+}
+
+.courbes-duree:focus-visible {
+  outline-offset: -2px;
+}
+
+.courbes-note {
+  flex: none;
+  margin: 0;
+  padding: 2px 10px;
+  font-size: 0.6875rem;
+  color: var(--gris);
+}
+
+.courbes-ignores {
+  flex: none;
+  margin: 0;
+  padding: 6px 12px;
+  background: var(--alerte-fond);
+  color: var(--alerte-encre);
+  font-size: 0.75rem;
+}
+
+/* The real Jacdac modules (carte/ModulesJacdac.jsx). */
+.modules-jacdac {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 12px;
+}
+
+.modules-note {
+  margin: 0;
+  color: var(--gris);
+}
+
+.modules-note:not(:empty) {
+  margin-bottom: 10px;
+}
+
+.modules-liste {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.modules-arretes {
+  opacity: 0.7;
+}
+
+.module-jacdac {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px;
+  border: 1px solid var(--bordure);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.module-jacdac dl {
+  flex: 1;
+  margin: 0;
+}
+
+.module-service + .module-service {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--bordure);
+}
+
+.module-service dt {
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.module-service dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.module-valeur {
+  font-size: 1.125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.module-sans-valeur,
+.module-evenement,
+.module-identifiant {
+  font-size: 0.75rem;
+  color: var(--gris);
+}
+
+.module-evenement {
+  display: block;
+  animation: module-evenement 1s ease-out;
+}
+
+@keyframes module-evenement {
+  from {
+    background: var(--accent-fond);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .module-evenement {
+    animation: none;
+    background: var(--accent-fond);
+    color: var(--encre);
+    padding: 0 4px;
+    border-radius: 3px;
+  }
+}
+
+.module-identifiant {
+  margin: 6px 0 0;
+}
+
+.module-couleurs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 4px;
+}
+
+.module-couleurs span {
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--bordure-champ);
+  border-radius: 50%;
+}
+
+/* Each figure 100px at least: below, the others scroll. */
+.courbes-figures {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 10px 0;
+}
+
+.courbes-vide {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  padding: 16px 24px;
+}
+
+/* Centred while it fits, from the top when it scrolls. */
+.courbes-vide-contenu {
+  max-width: 760px;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.courbes-vide h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.courbes-vide p {
+  margin: 0;
+  color: var(--gris);
+  line-height: 1.5;
+}
+
+.courbes-exemples {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.courbes-exemples li {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--bordure);
+  border-radius: 8px;
+  font-size: 0.8125rem;
+}
+
+.courbes-exemples code {
+  font-family: var(--police-code);
+}
+
+.courbes-exemples span {
+  color: var(--gris);
+}
+
+.courbes-vide .courbes-vide-autres {
+  font-size: 0.8125rem;
+}

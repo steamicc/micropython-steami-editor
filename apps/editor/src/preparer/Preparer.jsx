@@ -4,6 +4,7 @@
 // (useCarte): a board connected on arrival is the first of the series.
 // The sequence of one board is preparation.mjs; the series, serie.mjs.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import './preparer.css';
 import { carte } from '@steamicc/board-connection/carte';
 import { estOccupee as pileOccupee } from '@steamicc/board-connection/pile-radio';
 import { creerRepl } from '@steamicc/board-connection/repl';

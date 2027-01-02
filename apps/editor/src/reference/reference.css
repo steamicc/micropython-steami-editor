@@ -1,0 +1,398 @@
+/* The help on the code (reference/aide.mjs): out of the panels, over everything. */
+#bulles-code {
+  position: fixed;
+  z-index: 60;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+
+.bulles-annonce {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+#bulles-code .cm-tooltip {
+  border: 1px solid var(--bordure-champ);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--encre);
+  box-shadow: var(--ombre-bulle);
+  font-family: var(--police);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+#bulles-code .aide-phrase {
+  margin: 0;
+  color: var(--texte-aide);
+}
+
+#bulles-code .cm-tooltip-autocomplete {
+  width: min(320px, calc(100vw - 8px));
+  padding: 4px;
+}
+
+/* What it offered before the last key: it goes at once, the parameters come. */
+#bulles-code .cm-tooltip-autocomplete-disabled {
+  display: none;
+}
+
+#bulles-code .cm-tooltip-autocomplete > ul {
+  min-width: 0;
+  max-width: none;
+  max-height: 264px;
+  font-family: inherit;
+  white-space: normal;
+}
+
+#bulles-code .cm-tooltip-autocomplete > ul > li {
+  min-height: var(--rangee);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 3px 10px;
+  border-radius: 4px;
+  line-height: 1.4;
+}
+
+#bulles-code .cm-tooltip-autocomplete > ul > li[aria-selected] {
+  padding-block: 6px;
+  background: var(--accent-fond);
+  color: var(--encre);
+}
+
+#bulles-code .cm-completionLabel,
+#bulles-code .choix-appel,
+#bulles-code .aide-signature {
+  font-family: var(--police-code);
+  overflow-wrap: anywhere;
+}
+
+#bulles-code .choix-module {
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--texte-aide);
+  font-size: 0.75rem;
+}
+
+#bulles-code .cm-completionMatchedText {
+  text-decoration: none;
+}
+
+#bulles-code .cm-tooltip-autocomplete .aide-phrase {
+  display: none;
+  flex: 1 0 100%;
+  margin-top: 2px;
+}
+
+#bulles-code [aria-selected] > .aide-phrase {
+  display: block;
+}
+
+#bulles-code .bulle-aide {
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(380px, calc(100vw - 10px));
+  padding: 10px 14px;
+}
+
+#bulles-code .bulle-aide[hidden] {
+  display: none;
+}
+
+#bulles-code .bulle-aide .aide-phrase {
+  margin-top: 4px;
+  color: var(--encre);
+}
+
+#bulles-code .bulle-faute {
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(calc(380px * var(--echelle, 1)), calc(100vw - 10px));
+  padding: 6px 0.9em 6px 2.4em;
+  border-color: var(--faute);
+  background: var(--surface) var(--marque-faute) 0.8em calc(6px + 0.12em) / 1.1em no-repeat;
+  color: var(--texte-faute);
+  font-size: calc(0.8125rem * var(--echelle, 1));
+}
+
+#bulles-code .bulle-faute[hidden] {
+  display: none;
+}
+
+#bulles-code .bulle-faute p {
+  margin: 0;
+}
+
+#bulles-code .aide-signature {
+  color: var(--lien);
+}
+
+#bulles-code .aide-signature strong {
+  color: var(--encre);
+  font-weight: 700;
+}
+
+#bulles-code .aide-lien {
+  min-height: 24px;
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-texte);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* The « Référence » tab: the search and the rows are those of the examples. */
+
+/* Three tabs in the narrowest panel (Disposition.jsx). */
+.colonne-gauche .onglet {
+  padding: 0 7px;
+}
+
+.reference-groupe {
+  margin: 0;
+  padding: 8px 8px 4px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--gris);
+}
+
+.exemple.reference-rangee {
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-height: var(--cible);
+  padding: 3px 8px;
+}
+
+.reference-rangee-nom {
+  flex: 1;
+  min-width: 0;
+}
+
+.reference-rangee .exemple-revisions {
+  flex: none;
+}
+
+.reference svg {
+  flex: none;
+  color: var(--gris);
+}
+
+.reference-fiche {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 12px 24px;
+  line-height: 1.45;
+}
+
+.reference-fiche p,
+.reference-fonction p {
+  margin: 4px 0 0;
+}
+
+.reference-retour {
+  min-height: var(--cible);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 0;
+  border: 0;
+  background: none;
+  color: var(--encre);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.reference-titre {
+  margin: 4px 0 0;
+  font-size: 1.125rem;
+  line-height: 1.25;
+}
+
+.reference-absent,
+.reference-raison {
+  font-weight: 500;
+  color: var(--alerte-encre);
+}
+
+.exemples-groupes > .reference-raison {
+  margin: 4px 8px;
+  line-height: 1.45;
+}
+
+.reference-fonctions {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reference-fonction {
+  padding: 8px 0 10px;
+  border-top: 1px solid var(--bordure);
+  line-height: 1.45;
+}
+
+.exemples-groupes > .reference-fonctions {
+  margin-top: 0;
+  padding: 0 8px;
+}
+
+.exemples-groupes > .reference-fonctions > :first-child {
+  border-top: 0;
+}
+
+.reference-entete {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.reference-entete .bouton {
+  flex: none;
+}
+
+.reference-signature,
+.reference-nom {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding-top: 4px;
+  overflow-wrap: anywhere;
+  font-size: 0.8125rem;
+  line-height: 20px;
+}
+
+/* >= as it is typed, not as one sign. */
+.reference-signature,
+.reference-extrait {
+  font-variant-ligatures: none;
+}
+
+.reference-signature {
+  font-family: var(--police-code);
+  color: var(--lien);
+}
+
+.reference-nom {
+  font-weight: 600;
+}
+
+.reference-extrait {
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  overflow-x: auto;
+  border-radius: 6px;
+  background: var(--surface-douce);
+  font-family: var(--police-code);
+  font-size: 0.75rem;
+  line-height: 18px;
+}
+
+.reference-lieu {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gris);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.reference summary {
+  width: fit-content;
+  min-height: 24px;
+  margin-top: 4px;
+  padding-right: 6px;
+  line-height: 24px;
+  border-radius: 4px;
+  font-size: 0.8125rem;
+  color: var(--accent-texte);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.reference-autres {
+  border-top: 1px solid var(--bordure);
+}
+
+.reference-autres > .reference-fonctions {
+  margin-top: 4px;
+}
+
+.reference-fiche > .reference-lien {
+  padding-top: 10px;
+  border-top: 1px solid var(--bordure);
+}
+
+.reference-lien a {
+  color: var(--accent-texte);
+}
+
+.reference summary:focus-visible,
+.reference-lien a:focus-visible,
+.reference-extrait:focus-visible {
+  outline: 2px solid var(--accent-texte);
+  outline-offset: 1px;
+}
+
+@media (pointer: coarse) {
+  .reference summary,
+  .reference-lieu,
+  #bulles-code .aide-lien {
+    min-height: 36px;
+  }
+
+  .reference summary {
+    line-height: 36px;
+  }
+}
+
+/* What « Insérer » says, above the code. */
+.avis-insertion {
+  flex: none;
+}
+
+.messages-caches {
+  visibility: hidden;
+}
+
+/* The lines that « Insérer » has just added, until they are read. Lighter than
+   --accent-fond: 4.5:1 for the comments. */
+.cm-ligne-ajoutee.cm-line {
+  --ajout: var(--code-ligne-ajoutee);
+  background: var(--ajout);
+  box-shadow: inset 3px 0 var(--accent);
+  animation: ligne-ajoutee 2.4s ease-in;
+}
+
+@keyframes ligne-ajoutee {
+  60% {
+    background: var(--ajout);
+    box-shadow: inset 3px 0 var(--accent);
+  }
+  100% {
+    background: transparent;
+    box-shadow: inset 3px 0 transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-ligne-ajoutee.cm-line {
+    animation: none;
+  }
+}
