@@ -182,9 +182,7 @@
   flex: 1 1 66px;
   min-height: 0;
   margin: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  overflow: auto;
+  overflow: hidden;
   scrollbar-width: thin;
   scrollbar-color: var(--console-inactif) var(--console-fond);
   padding: 6px 10px;
@@ -193,6 +191,10 @@
   font-family: var(--police-code);
   font-size: 0.8125rem;
   line-height: 18px;
+}
+
+.console-sortie.texte-console-terminal {
+  padding-right: 0;
 }
 
 /* A small window: 2 whole lines, under the 2 lines of advice. */

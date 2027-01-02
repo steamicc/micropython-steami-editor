@@ -19,7 +19,7 @@ import BlocCode, { AccesConsole, CodeReplie } from '../essayer-exemple/BlocCode.
 import Encart, { confirmation as questionConfirmation } from '../essayer-exemple/Encart.jsx';
 import EtapesDaplink from '../essayer-exemple/EtapesDaplink.jsx';
 import { etatWebUSB } from '@steamicc/board-connection/carte-logique';
-import { URL_REGLES_UDEV, estEnBas } from '../essayer-exemple/logique.mjs';
+import { URL_REGLES_UDEV } from '../essayer-exemple/logique.mjs';
 import {
   TEXTE_DUREE_INSTALLATION,
   TEXTE_EFFACEMENT,
@@ -198,27 +198,14 @@ function QuestionSession({ encart, surReponse, blocRef }) {
 // Sortie du programme ; l'erreur Python (traceback) est mise en évidence. La
 // console suit la sortie, sauf si le lecteur est remonté pour relire.
 function Console({ sortie, traceback, consoleRef, avecCode, avecSaisie }) {
-  const colleRef = useRef(true);
-  useLayoutEffect(() => {
-    const pre = consoleRef.current;
-    if (pre && colleRef.current) pre.scrollTop = pre.scrollHeight;
-  }, [consoleRef, sortie, traceback]);
   return (
-    // Région nommée et accessible au clavier pour défiler ; pas role="log",
-    // qui ferait lire chaque ligne d'un programme bavard.
-    <pre
+    <TexteConsole
       ref={consoleRef}
       className={`${avecCode ? communs.console : communs.consoleSeule} ${avecSaisie ? styles.consoleOuverte : ''}`}
-      role="region"
-      aria-label="Console MicroPython"
-      tabIndex={0}
-      onScroll={(evenement) => {
-        colleRef.current = estEnBas(evenement.currentTarget);
-      }}
-    >
-      <TexteConsole texte={texteConsole(sortie)} />
-      {traceback && <span className={styles.traceback}>{texteConsole(traceback)}</span>}
-    </pre>
+      ariaLabel="Console MicroPython"
+      texte={texteConsole(sortie)}
+      traceback={traceback ? texteConsole(traceback) : ''}
+    />
   );
 }
 

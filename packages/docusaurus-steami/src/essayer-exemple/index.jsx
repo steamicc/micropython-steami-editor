@@ -46,7 +46,6 @@ import {
 } from '@steamicc/board-connection/carte-logique';
 import {
   URL_REGLES_UDEV,
-  estEnBas,
   idValide,
   nomFichier,
   sourceValide,
@@ -209,25 +208,12 @@ export function Controles({
   // bouton cliqué est grisé : il perd le focus. À la fin de l'opération, le
   // focus revient sur « Essayer sur la carte » de cet exemple.
   const focaliserApresRef = useRef(false);
-  // Le lecteur était-il en bas de la console à son dernier défilement ?
-  const colleRef = useRef(true);
-
   // Statut et erreur ne s'affichent que sous l'exemple cliqué en dernier.
   // Vérification de la pile radio en erreur sous cet exemple : son message
   // remplace celui de la carte, qui parlerait de MicroPython.
   const clique = etat.dernierClic === id;
   const erreur = clique && erreurCarteVisible(etatPile, id) ? etat.erreur : null;
   const montrerConsole = etat.programmeActif === id && etat.lignes.length > 0;
-
-  // La console suit les nouvelles lignes, sauf si le lecteur est remonté.
-  useLayoutEffect(() => {
-    const pre = consoleRef.current;
-    if (!pre) {
-      colleRef.current = true;
-      return;
-    }
-    if (colleRef.current) pre.scrollTop = pre.scrollHeight;
-  }, [etat.lignes, montrerConsole]);
 
   // Valeur de etat.connectee au rendu précédent, pour ne réagir qu'au passage
   // de connectée à déconnectée (et pas au montage du composant).
@@ -418,20 +404,12 @@ export function Controles({
       {simuler?.panneau}
       <BlocCode>{children}</BlocCode>
       {montrerConsole && (
-        // Région nommée et accessible au clavier pour défiler ; pas role="log",
-        // qui ferait lire cinq lignes par seconde.
-        <pre
+        <TexteConsole
           ref={consoleRef}
           className={children ? styles.console : styles.consoleSeule}
-          role="region"
-          aria-label="Console série"
-          tabIndex={0}
-          onScroll={(evenement) => {
-            colleRef.current = estEnBas(evenement.currentTarget);
-          }}
-        >
-          <TexteConsole texte={etat.lignes.join('\n')} />
-        </pre>
+          ariaLabel="Console série"
+          texte={etat.lignes.join('\n')}
+        />
       )}
     </>
   );

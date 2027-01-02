@@ -1,3 +1,10 @@
+import {
+  attendreFragmentConsole,
+  attendreTexteConsole,
+  lignesRendues,
+  positionConsole,
+  texteRendu,
+} from './consoleTerminal.mjs';
 // Envoyer sur la carte, the files of the board, and the typing in the console,
 // over the simulated board.
 import { expect, test } from '@playwright/test';
@@ -60,7 +67,7 @@ test.describe('Envoyer', () => {
     await projetDeDeux(page);
     await envoyer(page);
     await expect(messages(page)).toContainText('Programme terminé.');
-    await expect(sortie(page)).toHaveText('depuis la carte °\n', { useInnerText: false });
+    await attendreTexteConsole(sortie(page), 'depuis la carte °\n');
     expect(await flash(page)).toEqual({
       'donnees.csv': '1;2',
       'capteurs.py': "NOM = 'é'",
@@ -78,7 +85,7 @@ test.describe('Envoyer', () => {
     await envoyer(page);
     await expect(messages(page)).toContainText(TEXTES.envoiTermine);
     await expect(pastille(page)).toHaveText('Programme en cours');
-    const lignes = async () => (await sortie(page).textContent()).split('\n').length;
+    const lignes = async () => (await positionConsole(sortie(page))).total;
     await expect.poll(lignes).toBeGreaterThan(10);
     // Its files are out of reach meanwhile, and the list may be out of date.
     await expect(bouton(page, TEXTES.carteActualiser)).toBeDisabled();
@@ -88,7 +95,7 @@ test.describe('Envoyer', () => {
     // Then Essayer works again.
     await ecrire(page, "print('essai')");
     await bouton(page, 'Essayer').click();
-    await expect(sortie(page)).toHaveText('essai\n', { useInnerText: false });
+    await attendreTexteConsole(sortie(page), 'essai\n');
   });
 
   test('an error of the program sent is shown as one, without the banner', async ({ page }) => {
@@ -96,9 +103,9 @@ test.describe('Envoyer', () => {
     await ecrire(page, "print('avant'); 1/0");
     await envoyer(page);
     await expect(messages(page)).toContainText('arrêté sur une erreur');
-    await expect(page.locator('.console-erreur')).toContainText('ZeroDivisionError');
+    await expect(lignesRendues(sortie(page))).toContainText('ZeroDivisionError');
     await expect(sortie(page)).not.toContainText('help()');
-    expect((await sortie(page).textContent()).match(/Traceback/g)).toHaveLength(1);
+    expect((await texteRendu(sortie(page))).match(/Traceback/g)).toHaveLength(1);
   });
 
   test('other files replaced: named, downloaded first, then replaced', async ({ page }) => {
@@ -299,7 +306,7 @@ test.describe('Envoyer', () => {
     await expect(question(page)).toContainText('capteurs.py');
     await expect(question(page)).not.toContainText('main.py');
     await bouton(question(page), TEXTES.confirmerEnvoiRemplacer).click();
-    await expect(sortie(page)).toHaveText('à lui\n', { useInnerText: false });
+    await attendreTexteConsole(sortie(page), 'à lui\n');
     await expect(messages(page)).toContainText('Programme terminé.');
     await expect(messages(page)).toContainText(TEXTES.envoiPrincipalConserve);
     expect(await flash(page)).toEqual({
@@ -324,7 +331,7 @@ test.describe('Envoyer', () => {
     await ecrire(page, "print('avant'); raise ValueError('un\\ndeux')");
     await envoyer(page);
     await expect(messages(page)).toContainText('arrêté sur une erreur');
-    await expect(page.locator('.console-erreur')).toContainText(/ValueError: un\s+deux/);
+    await expect(lignesRendues(sortie(page))).toContainText(/ValueError: un\s+deux/);
   });
 
   test('the old list is not shown as the current one during the send', async ({ page }) => {
@@ -669,7 +676,7 @@ test.describe('a main.py that ends with sys.exit()', () => {
     await envoyer(page);
     await expect(messages(page)).toContainText(TEXTES.repriseEnCours);
     await expect(messages(page)).toContainText('Programme terminé.', { timeout: 30_000 });
-    await expect(sortie(page)).toHaveText('bien\n', { useInnerText: false });
+    await attendreTexteConsole(sortie(page), 'bien\n');
     await expect(messages(page)).not.toContainText(TEXTES.boucle);
     expect(await flash(page)).toEqual({ 'notes.txt': 'n', 'main.py': "print('bien')" });
   });
@@ -679,7 +686,7 @@ test.describe('a main.py that ends with sys.exit()', () => {
     await ecrire(page, "print('essai')");
     await bouton(page, 'Essayer').click();
     await expect(messages(page)).toContainText('Programme terminé.', { timeout: 30_000 });
-    await expect(sortie(page)).toHaveText('essai\n', { useInnerText: false });
+    await attendreTexteConsole(sortie(page), 'essai\n');
     expect(await flash(page)).toEqual({ 'main.py': BOUCLE });
     expect((await journal(page)).flashs).toEqual([]);
   });
@@ -703,9 +710,9 @@ test.describe('a main.py that ends with sys.exit()', () => {
     await expect(messages(page)).not.toContainText(TEXTES.boucle);
     await saisie(page).fill('1+1');
     await saisie(page).press('Enter');
-    await expect(sortie(page)).toContainText('2\n', { useInnerText: false });
+    await attendreFragmentConsole(sortie(page), '2\n');
     // No Ctrl-C is left for the console: one prompt before the line, one after.
-    expect((await sortie(page).textContent()).split('>>> 1+1')[1]).toBe('\n2\n>>> ');
+    expect((await texteRendu(sortie(page))).split('>>> 1+1')[1]).toBe('\n2\n>>>');
   });
 
   test('the console takes the board back too', async ({ page }) => {
@@ -714,10 +721,7 @@ test.describe('a main.py that ends with sys.exit()', () => {
     await expect(messages(page)).toContainText(TEXTES.boucle);
     await saisie(page).fill('2+3');
     await saisie(page).press('Enter');
-    await expect(sortie(page)).toContainText('>>> 2+3\n5\n', {
-      useInnerText: false,
-      timeout: 30_000,
-    });
+    await attendreFragmentConsole(sortie(page), '>>> 2+3\n5\n', { timeout: 30_000 });
   });
 
   test('Arrêter cancels the attempt, and nothing more leaves', async ({ page }) => {
@@ -817,7 +821,7 @@ test.describe('a main.py that resets the board with machine.reset()', () => {
     await expect(messages(page)).not.toContainText(TEXTES.boucleReset);
     await saisie(page).fill('1+1');
     await saisie(page).press('Enter');
-    await expect(sortie(page)).toContainText('2\n', { useInnerText: false });
+    await attendreFragmentConsole(sortie(page), '2\n');
     // Its files stay; MicroPython is not installed again.
     expect(await flash(page)).toEqual({ 'notes.txt': 'n', 'main.py': BOUCLE });
     expect((await journal(page)).flashs).toEqual([]);
@@ -828,7 +832,7 @@ test.describe('a main.py that resets the board with machine.reset()', () => {
     await ecrire(page, "print('essai')");
     await bouton(page, 'Essayer').click();
     await expect(messages(page)).toContainText('Programme terminé.', { timeout: 30_000 });
-    await expect(sortie(page)).toHaveText('essai\n', { useInnerText: false });
+    await attendreTexteConsole(sortie(page), 'essai\n');
     expect(await flash(page)).toEqual({ 'main.py': BOUCLE });
     expect((await journal(page)).flashs).toEqual([]);
   });
@@ -854,11 +858,11 @@ test.describe('typing in the console', () => {
     await bouton(page, 'Essayer').click();
     await expect(messages(page)).toContainText('Programme terminé.');
     await taper(page, '1+1');
-    await expect(sortie(page)).toHaveText('essai\n>>> 1+1\n2\n>>> ', { useInnerText: false });
+    await attendreTexteConsole(sortie(page), 'essai\n>>> 1+1\n2\n>>> ');
     await expect(saisie(page)).toBeFocused();
     // Then a run starts as usual, and its console is its own.
     await bouton(page, 'Essayer').click();
-    await expect(sortie(page)).toHaveText('essai\n', { useInnerText: false });
+    await attendreTexteConsole(sortie(page), 'essai\n');
   });
 
   test('a touch of the wheel at the end of the output does not hide the answer', async ({
@@ -871,15 +875,13 @@ test.describe('typing in the console', () => {
     await sortie(page).hover();
     await page.mouse.wheel(0, -2);
     await taper(page, '1+1');
-    await expect(sortie(page)).toContainText('>>> 1+1\n2\n>>> ', { useInnerText: false });
+    await expect.poll(() => texteRendu(sortie(page))).toMatch(/>>> 1\+1\n2\n>>>$/);
   });
 
   test('accents reach the board, for a line or for several', async ({ page }) => {
     await connecter(page);
     await taper(page, "print('température °')");
-    await expect(sortie(page)).toHaveText(">>> print('température °')\ntempérature °\n>>> ", {
-      useInnerText: false,
-    });
+    await attendreTexteConsole(sortie(page), ">>> print('température °')\ntempérature °\n>>> ");
     expect((await journal(page)).commandes).toEqual(["print('température °')"]);
   });
 
@@ -904,7 +906,7 @@ test.describe('typing in the console', () => {
     expect((await journal(page)).commandes).toEqual([]);
     await saisie(page).press('Enter');
     await expect(saisie(page)).toHaveValue('');
-    await expect(sortie(page)).toContainText('fin\n>>> ');
+    await attendreFragmentConsole(sortie(page), 'fin\n>>> ');
     expect((await journal(page)).commandes).toEqual([code]);
     await expect(sortie(page)).not.toContainText('paste mode');
     await expect(sortie(page)).not.toContainText('===');
@@ -936,10 +938,10 @@ test.describe('typing in the console', () => {
     await expect(saisie(page)).toHaveValue("    print('é')");
     await saisie(page).fill('    ');
     await saisie(page).press('Enter');
-    await expect(sortie(page)).toContainText('a\na\n>>> ');
+    await attendreFragmentConsole(sortie(page), 'a\na\n>>> ');
     expect((await journal(page)).commandes).toEqual(["for i in range(2):\n    print('a')\n"]);
     await expect(saisie(page)).toHaveValue('');
-    await expect(sortie(page)).toContainText("...     print('a')\n");
+    await attendreFragmentConsole(sortie(page), "...     print('a')\n");
     expect(await sortie(page).textContent()).not.toContain('\b');
     await expect(invite).toHaveText('>>>');
   });
@@ -957,7 +959,7 @@ test.describe('typing in the console', () => {
     await taper(page, "    print('b')");
     await expect(saisie(page)).toHaveValue('    ');
     await page.keyboard.press('Enter');
-    await expect(sortie(page)).toContainText('b\nb\n>>> ');
+    await attendreFragmentConsole(sortie(page), 'b\nb\n>>> ');
     expect((await journal(page)).commandes).toEqual([
       "for i in range(2):\n    if i:\n        x = 1\n    print('b')\n",
     ]);
@@ -975,7 +977,7 @@ test.describe('typing in the console', () => {
     await expect(saisie(page)).toHaveValue('for i in range(2):\n    ');
     await page.keyboard.type("print('é')");
     await page.keyboard.press('Enter');
-    await expect(sortie(page)).toContainText('é\né\n>>> ');
+    await attendreFragmentConsole(sortie(page), 'é\né\n>>> ');
   });
 
   test('Backspace takes a whole level of the indentation', async ({ page }) => {
@@ -1008,7 +1010,7 @@ test.describe('typing in the console', () => {
     await expect(messages(page)).toContainText(TEXTES.saisieRefusReponse);
     await expect(saisie(page)).toHaveValue('Zoé');
     await taper(page, 'Zoe');
-    await expect(sortie(page)).toContainText('Nom ? Zoe\nZoe\n>>> ');
+    await attendreFragmentConsole(sortie(page), 'Nom ? Zoe\nZoe\n>>> ');
   });
 
   test('input() in a program: the line takes the answer', async ({ page }) => {
@@ -1024,14 +1026,14 @@ test.describe('typing in the console', () => {
     await expect(messages(page)).toContainText(TEXTES.saisieRefusEntree);
     await expect(saisie(page)).toHaveValue('Zoé');
     await taper(page, 'Zoe');
-    await expect(sortie(page)).toContainText('Nom ? Zoe\nBonjour Zoe\n', { useInnerText: false });
+    await attendreFragmentConsole(sortie(page), 'Nom ? Zoe\nBonjour Zoe\n');
     await expect(messages(page)).not.toContainText(TEXTES.saisieRefusEntree);
     await expect(messages(page)).toContainText(TEXTES.programmeTermine);
 
     // Ctrl-C stops the one that waits.
     await bouton(page, 'Essayer').click();
     await expect(saisie(page)).toHaveAttribute('placeholder', TEXTES.saisieAide.entree);
-    await expect(sortie(page)).toHaveText('Nom ? ', { useInnerText: false });
+    await attendreTexteConsole(sortie(page), 'Nom ? ');
     await bouton(page, 'Ctrl-C').click();
     await expect(messages(page)).toContainText('Programme arrêté.');
   });
@@ -1041,14 +1043,14 @@ test.describe('typing in the console', () => {
     await saisie(page).fill('1+1');
     await saisie(page).press('Enter');
     await page.keyboard.type('2+2', { delay: 25 });
-    await expect(sortie(page)).toContainText('2\n>>> ');
+    await attendreFragmentConsole(sortie(page), '2\n>>> ');
     await expect(saisie(page)).toHaveValue('2+2');
     // Even sent at once, the lines go one after the other.
     for (const texte of ['3+3', '4+4', '5+5']) {
       await saisie(page).fill(texte);
       await page.keyboard.press('Enter');
     }
-    await expect(sortie(page)).toContainText('10\n>>> ');
+    await attendreFragmentConsole(sortie(page), '10\n>>> ');
     expect((await journal(page)).commandes).toEqual(['1+1', '3+3', '4+4', '5+5']);
   });
 
@@ -1095,7 +1097,7 @@ test.describe('typing in the console', () => {
       await saisie(page).press('Enter'); // MicroPython waits for the end of the block
       await expect(bouton(section(page), TEXTES.carteLire)).toBeDisabled();
       await interrompre();
-      await expect(sortie(page)).toContainText(/KeyboardInterrupt: \n>>> $/);
+      await attendreFragmentConsole(sortie(page), /KeyboardInterrupt:\n>>>$/);
       await expect(bouton(section(page), TEXTES.carteLire)).toBeEnabled();
       await bouton(page, 'Effacer la console').click();
     }
@@ -1109,7 +1111,7 @@ test.describe('typing in the console', () => {
     await saisie(page).press('Enter');
     await expect(bouton(section(page), TEXTES.carteLire)).toBeDisabled();
     await bouton(page, 'Essayer').click();
-    await expect(sortie(page)).toHaveText('essai\n', { useInnerText: false });
+    await attendreTexteConsole(sortie(page), 'essai\n');
   });
 
   test('Ctrl-D starts the main.py of the board; the field waits for its end', async ({ page }) => {
@@ -1145,9 +1147,7 @@ test.describe('typing in the console', () => {
     await bouton(section(page), TEXTES.carteLire).click();
     await expect(section(page).getByRole('listitem')).toHaveCount(1);
     await taper(page, '2+2');
-    await expect(sortie(page)).toHaveText('>>> 1+1\n2\n>>> \n>>> 2+2\n4\n>>> ', {
-      useInnerText: false,
-    });
+    await attendreTexteConsole(sortie(page), '>>> 1+1\n2\n>>> \n>>> 2+2\n4\n>>> ');
   });
 
   test('unplugged: the field waits for the board, its text stays', async ({ page }) => {

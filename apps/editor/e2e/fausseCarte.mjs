@@ -802,10 +802,12 @@ function simuler(options, creerFlash) {
     echouer() {
       if (mode !== 'execution' && mode !== 'main') {
         echec = true;
-        return;
+        return false;
       }
       clearInterval(boucle);
+      file = [];
       finir('', ERREUR_PYTHON);
+      return true;
     },
     fichiers: () =>
       Object.fromEntries(
