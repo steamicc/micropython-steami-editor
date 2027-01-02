@@ -74,6 +74,10 @@ export default defineConfig({
               test: /node_modules\/(@codemirror|@lezer|style-mod|w3c-keyname|crelt)\//,
             },
             {
+              name: 'terminal',
+              test: /node_modules\/@xterm\//,
+            },
+            {
               name: 'vendor',
               test: /node_modules\/(react-resizable-panels|fflate|idb)\//,
             },
