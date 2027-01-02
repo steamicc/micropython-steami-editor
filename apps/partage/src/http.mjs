@@ -138,16 +138,24 @@ export function creerServeur({
     // Gone meanwhile: its body would never end.
     if (requete.destroyed) return null;
     if (!limites.pret()) return { code: 503, erreur: 'comptage' };
-    const corps = await lireCorps(requete);
-    if (corps === null) return null;
-    if (corps === 'trop-gros') return { code: 413 };
-    if (corps.length < TAILLE_MIN) return { code: 400 };
-    const refus = limites.creation(adresseClient(requete), corps.length);
-    if (refus) return refus;
+    // Register the in-flight creation once the service accepts it so a concurrent
+    // DELETE with the right token can arbitrate cancellation before storage finishes.
+    const engagement = copies.engager?.(id, empreinte);
     try {
-      return await copies.ranger(id, corps, empreinte);
+      const corps = await lireCorps(requete);
+      if (corps === null) return null;
+      if (corps === 'trop-gros') return { code: 413 };
+      if (corps.length < TAILLE_MIN) return { code: 400 };
+      if (engagement?.annulee()) return { code: 410 };
+      const refus = limites.creation(adresseClient(requete), corps.length);
+      if (refus) return refus;
+      try {
+        return await copies.ranger(id, corps, empreinte);
+      } finally {
+        limites.ecritureFinie(corps.length);
+      }
     } finally {
-      limites.ecritureFinie(corps.length);
+      engagement?.liberer();
     }
   }
 

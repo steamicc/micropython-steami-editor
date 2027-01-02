@@ -604,3 +604,149 @@ test('a link to another project opened over a failure: its copy is not mixed wit
   await expect(action(autre, T.creer)).toBeVisible();
   await expect(autre.getByRole('alert')).toHaveCount(0);
 });
+
+test('two tabs: a creation request arriving after deletion never publishes a readable copy', async ({
+  context,
+  page,
+}) => {
+  await ouvrir(page);
+  let libererPut;
+  let putIntercepte;
+  const attentePut = new Promise((r) => (putIntercepte = r));
+  let idCopie = null;
+  await page.route(COPIES, async (route) => {
+    if (route.request().method() === 'PUT') {
+      idCopie = route.request().url().split('/').pop();
+      putIntercepte();
+      await new Promise((r) => (libererPut = r));
+    }
+    await route.continue();
+  });
+
+  await ouvrirDialogue(page);
+  await action(dialogue(page), T.creer).click();
+  await attentePut;
+  expect(idCopie).toBeTruthy();
+
+  // Tab 1 closes the dialog and switches to a new project while the PUT stays in flight,
+  // releasing the project lock so tab 2 can delete « Station météo ».
+  await page.keyboard.press('Escape');
+  await expect(dialogue(page)).toHaveCount(0);
+  await bouton(page, 'Nouveau').click();
+  await expect(nomProjet(page)).toHaveText('Sans titre');
+
+  // Second tab deletes the project and its online copies while the PUT is still in flight.
+  const deux = await context.newPage();
+  await deux.goto('/');
+  await expect(code(deux)).toBeVisible();
+  await demanderSuppression(deux);
+  await suppression(deux).getByRole('checkbox').check();
+  await action(suppression(deux), 'Supprimer').click();
+  // Deletion stays pending while tab 1's upload is still in flight (never confirms).
+  await expect(liste(deux).getByRole('status')).toHaveText(T.copiesRestantesEchec(1, false));
+
+  // Release the delayed PUT: the server receives it after tab 2's deletion (201),
+  // but tab 1 re-checks the deletion decision, deletes it immediately and never keeps it.
+  libererPut();
+  await expect.poll(() => statut(page, idCopie)).toBe(410);
+  await expect.poll(() => enBase(page)).toEqual([]);
+
+  // Tab 2's retry now confirms 0 remaining copies.
+  await action(liste(deux), T.reessayerSuppression).click();
+  await expect(liste(deux).getByRole('status')).toHaveText(T.copiesSupprimees);
+  await deux.close();
+});
+
+test('individual delete after a lost PUT response tombstones the slot so a delayed PUT gets 410', async ({
+  page,
+}) => {
+  await ouvrir(page);
+  let putCapture = null;
+  await page.route(COPIES, async (route) => {
+    if (route.request().method() === 'PUT' && !putCapture) {
+      putCapture = {
+        url: route.request().url(),
+        empreinte: route.request().headers()['x-empreinte-jeton'],
+        corps: route.request().postDataBuffer(),
+      };
+      await route.abort();
+      return;
+    }
+    await route.continue();
+  });
+
+  await ouvrirDialogue(page);
+  await action(dialogue(page), T.creer).click();
+  await expect(dialogue(page).getByRole('alert')).toBeVisible();
+  expect(putCapture).toBeTruthy();
+  await action(dialogue(page), TEXTES.annuler).click();
+
+  // Reopen the dialog and individually delete the waiting copy (404 -> tombstone).
+  await ouvrirDialogue(page);
+  await copies(page)
+    .getByRole('button', { name: /^Supprimer/ })
+    .click();
+  await expect(dialogue(page).getByRole('status')).toHaveText(T.supprimee);
+  expect(await enBase(page)).toEqual([]);
+
+  // Now the delayed original PUT finally arrives at the service: rejected with 410, never readable.
+  const id = putCapture.url.split('/').pop();
+  const reponse = await page.request.put(putCapture.url, {
+    headers: { 'x-empreinte-jeton': putCapture.empreinte },
+    data: putCapture.corps,
+  });
+  expect(reponse.status()).toBe(410);
+  expect(await statut(page, id)).toBe(410);
+});
+
+test('crashed sender tab while PUT is delayed: deletion from another tab blocks the late PUT with 410', async ({
+  context,
+  page,
+}) => {
+  await ouvrir(page);
+  let putCapture = null;
+  let captureFait;
+  const attenteCapture = new Promise((r) => (captureFait = r));
+  await page.route(COPIES, async (route) => {
+    if (route.request().method() === 'PUT') {
+      putCapture = {
+        url: route.request().url(),
+        empreinte: route.request().headers()['x-empreinte-jeton'],
+        corps: route.request().postDataBuffer(),
+      };
+      captureFait();
+      // Hold the PUT without answering until the sender tab closes/crashes.
+      await new Promise(() => {});
+    }
+    await route.continue();
+  });
+
+  await ouvrirDialogue(page);
+  await action(dialogue(page), T.creer).click();
+  await attenteCapture;
+  expect(putCapture).toBeTruthy();
+
+  // Open a second tab, then close the sender tab abruptly (releasing its Web Locks
+  // before any network error handler can run).
+  const deux = await context.newPage();
+  await page.close();
+  await deux.goto('/');
+  await expect(code(deux)).toBeVisible();
+
+  // Second tab deletes the project and its online copies: 404 triggers tombstoning.
+  await demanderSuppression(deux);
+  await suppression(deux).getByRole('checkbox').check();
+  await action(suppression(deux), 'Supprimer').click();
+  await expect(liste(deux).getByRole('status')).toHaveText(T.copiesSupprimees);
+  expect(await enBase(deux)).toEqual([]);
+
+  // The delayed PUT finally reaches the service: rejected with 410 and never readable.
+  const id = putCapture.url.split('/').pop();
+  const reponse = await deux.request.put(putCapture.url, {
+    headers: { 'x-empreinte-jeton': putCapture.empreinte },
+    data: putCapture.corps,
+  });
+  expect(reponse.status()).toBe(410);
+  expect(await statut(deux, id)).toBe(410);
+  await deux.close();
+});

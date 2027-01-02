@@ -674,3 +674,15 @@ test('a creation tells the limits when its write has ended, even badly', async (
   await limites.recompter(creerStockageMemoire());
   assert.equal((await ranger()).status, 503);
 });
+
+test('a DELETE while a PUT body is still streaming cancels it and leaves the copy 410', async (t) => {
+  const { port, supprimer, lire } = await monter(t);
+  const { prise, recu } = await envoiBloque(t, port, '203.0.113.9');
+  // Give the server a tick to read headers and register the in-flight PUT.
+  await new Promise((suite) => setTimeout(suite, 30));
+  assert.equal((await supprimer()).status, 204);
+  prise.write('x'.repeat(900));
+  await jusqua(() => recu.texte.includes('\r\n\r\n'));
+  assert.match(recu.texte, /^HTTP\/1\.1 410 /);
+  assert.equal((await lire()).status, 410);
+});

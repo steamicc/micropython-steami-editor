@@ -223,3 +223,67 @@ test('a slow renewal: the copy is given after the delay, with what is still runn
   await new Promise(setImmediate);
   assert.deepEqual(lignes, ['stockage en panne : remplacer, 503']);
 });
+
+test('a deletion during a suspended creation writes a deletion mark and blocks publication', async () => {
+  const { stockage, horloge } = monter();
+  const creerReel = stockage.creer;
+  let libererPut;
+  let putSuspendu;
+  const attente = new Promise((r) => (putSuspendu = r));
+  const suspendu = {
+    ...stockage,
+    async creer(id, bytes, meta) {
+      if (meta.etat === 'copie') {
+        putSuspendu();
+        await new Promise((r) => (libererPut = r));
+      }
+      return creerReel(id, bytes, meta);
+    },
+  };
+  const copies = creerCopies({ stockage: suspendu, maintenant: () => horloge.t });
+
+  const envoi = copies.ranger(ID, octets, empreinte);
+  await attente;
+  // Wrong token is still refused with 403 while the creation is in flight.
+  assert.deepEqual(await copies.supprimer(ID, 'mauvais'), { code: 403 });
+  // Valid token arbitrates cancellation atomically via a deletion mark.
+  assert.deepEqual(await copies.supprimer(ID, jeton), { code: 204 });
+  libererPut();
+  assert.deepEqual(await envoi, { code: 410 });
+  assert.deepEqual(await copies.lire(ID), { code: 410 });
+});
+
+test('if a suspended store write finishes after DELETE marked cancellation, ranger tombstones it', async () => {
+  const { stockage, horloge } = monter();
+  const creerReel = stockage.creer;
+  let libererPut;
+  let putSuspendu;
+  const attente = new Promise((r) => (putSuspendu = r));
+  let simulerRefusDelete = true;
+  const course = {
+    ...stockage,
+    async creer(id, bytes, meta) {
+      if (meta.etat === 'copie') {
+        putSuspendu();
+        await new Promise((r) => (libererPut = r));
+        return creerReel(id, bytes, meta);
+      }
+      if (simulerRefusDelete) {
+        simulerRefusDelete = false;
+        return false;
+      }
+      return creerReel(id, bytes, meta);
+    },
+  };
+  const copies = creerCopies({ stockage: course, maintenant: () => horloge.t });
+
+  const envoi = copies.ranger(ID, octets, empreinte);
+  await attente;
+  // Even if the first tombstone write lost a race, DELETE retries and writes the mark,
+  // or ranger itself replaces its own write when annulee is set.
+  const suppr = copies.supprimer(ID, jeton);
+  libererPut();
+  assert.equal((await envoi).code, 410);
+  assert.ok([204, 410].includes((await suppr).code));
+  assert.deepEqual(await copies.lire(ID), { code: 410 });
+});

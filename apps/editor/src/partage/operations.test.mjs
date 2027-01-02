@@ -31,6 +31,7 @@ const projetDe = (contenu = 'print("21,5 °C 🌡")\n', id = 'p1') => ({
 function fauxService() {
   const service = {
     rangees: new Map(),
+    supprimees: new Set(),
     demandes: [],
     panne: null,
     perdue: false,
@@ -39,6 +40,7 @@ function fauxService() {
       service.demandes.push(['ranger', id]);
       await service.avant();
       if (service.panne) throw new ErreurService(service.panne);
+      if (service.supprimees.has(id)) throw new ErreurService('supprimee');
       const creee = !service.rangees.has(id);
       if (creee) service.rangees.set(id, { octets, empreinteJeton });
       if (service.perdue) throw new ErreurService('reseau');
@@ -48,10 +50,12 @@ function fauxService() {
       service.demandes.push(['supprimer', id]);
       await service.avant();
       if (service.panne) throw new ErreurService(service.panne);
+      if (service.supprimees.has(id)) throw new ErreurService('supprimee');
       const rangee = service.rangees.get(id);
       if (!rangee) throw new ErreurService('introuvable');
       if (rangee.empreinteJeton !== (await empreinte(jeton))) throw new ErreurService('panne');
       service.rangees.delete(id);
+      service.supprimees.add(id);
     },
   };
   return service;
@@ -111,7 +115,7 @@ test('the copy is kept as waiting before it is sent, then as online', async () =
   const r = await envoyerCopie({ preparee, projet: projetDe(), client, copies, creeLe: 42 });
   const { id, slug, jeton } = preparee;
   const attendue = { id, slug, jeton, projet: 'p1', creeLe: 42 };
-  assert.deepEqual(pendant, [{ ...attendue, etat: 'attente' }]);
+  assert.deepEqual(pendant, [{ ...attendue, etat: 'attente', issueInconnue: true }]);
   assert.deepEqual(r, { copie: { ...attendue, etat: 'en-ligne' }, gardee: true });
   assert.deepEqual(await copies.duProjet('p1'), [r.copie]);
 });
@@ -187,8 +191,23 @@ test('the copies of a project: all deleted, or counted and kept for the next try
 
 // --- the sharing of the editor: one sending at a time for a project ---
 
-async function partageDe(client = fauxService(), fabrique = new IDBFactory()) {
-  const partage = creerPartage({ client, ouvrir: () => ouvrirCopies(fabrique) });
+const verrousParBase = new WeakMap();
+
+function locksPour(fabrique) {
+  let locks = verrousParBase.get(fabrique);
+  if (!locks) {
+    locks = fauxLocks();
+    verrousParBase.set(fabrique, locks);
+  }
+  return locks;
+}
+
+async function partageDe(
+  client = fauxService(),
+  fabrique = new IDBFactory(),
+  locks = locksPour(fabrique),
+) {
+  const partage = creerPartage({ client, ouvrir: () => ouvrirCopies(fabrique), locks });
   return { client, partage };
 }
 
@@ -396,7 +415,8 @@ test('copies that the browser could not forget: it is told', async () => {
 
 test('the tab closed while a deletion waits for a sending: offered at the next opening', async () => {
   const fabrique = new IDBFactory();
-  const { client, partage } = await partageDe(fauxService(), fabrique);
+  // Separate locks: the first tab closes abruptly, releasing its locks before the next visit.
+  const { client, partage } = await partageDe(fauxService(), fabrique, fauxLocks());
   let parti;
   const envoye = new Promise((r) => (parti = r));
   client.avant = () => {
@@ -415,12 +435,43 @@ test('the tab closed while a deletion waits for a sending: offered at the next o
   assert.equal(await suivante.restantes(), 1);
 });
 
-test('a project deleted in another tab during the sending: the choice made there holds', async () => {
+function fauxLocks() {
+  const tenus = new Map();
+  return {
+    async request(nom, options, fn) {
+      const opts = typeof options === 'function' ? {} : options;
+      const cb = typeof options === 'function' ? options : fn;
+      if (opts.ifAvailable) {
+        if (tenus.has(nom)) return cb(null);
+        tenus.set(nom, true);
+        try {
+          return await cb({ name: nom });
+        } finally {
+          tenus.delete(nom);
+        }
+      }
+      while (tenus.has(nom)) await tenus.get(nom);
+      let liberer;
+      const promesse = new Promise((r) => (liberer = r));
+      tenus.set(nom, promesse);
+      try {
+        return await cb({ name: nom });
+      } finally {
+        tenus.delete(nom);
+        liberer();
+      }
+    },
+  };
+}
+
+test('a project deleted in another tab during the sending: pending until the upload finishes, never published', async () => {
   for (const avecCopies of [true, false]) {
     const fabrique = new IDBFactory();
+    const locks = fauxLocks();
     const client = fauxService();
-    const un = (await partageDe(client, fabrique)).partage;
-    const deux = (await partageDe(client, fabrique)).partage;
+    const ouvrir = () => ouvrirCopies(fabrique);
+    const un = creerPartage({ client, ouvrir, locks });
+    const deux = creerPartage({ client, ouvrir, locks });
     let liberer;
     let parti;
     const envoye = new Promise((r) => (parti = r));
@@ -431,16 +482,229 @@ test('a project deleted in another tab during the sending: the choice made there
     };
     const envoi = un.creer(projetDe());
     await envoye;
-    await deux.projetSupprime('p1', avecCopies);
+    const bilan = await deux.projetSupprime('p1', avecCopies);
+    // While the upload is still in flight, deletion with copies stays pending
+    // rather than confirming 0 remaining.
+    assert.equal(bilan.restantes, avecCopies ? 1 : 0);
     liberer();
-    await envoi;
-    assert.equal(client.rangees.size, 1);
-    assert.equal(await deux.restantes(), avecCopies ? 1 : 0);
-    if (!avecCopies) assert.deepEqual(await deux.duProjet('p1'), []);
+    const resultat = await envoi;
+    assert.deepEqual(resultat, { code: 'supprimee', reprise: null });
+    // With online deletion, the late 201 copy is deleted immediately on the
+    // server and forgotten locally; without it, it stays online but forgotten.
+    assert.equal(client.rangees.size, avecCopies ? 0 : 1);
+    assert.equal(await deux.restantes(), 0);
+    assert.deepEqual(await deux.duProjet('p1'), []);
     // The project is back (its rescue save) and shared again: an ordinary copy.
-    await deux.creer(projetDe());
-    assert.equal(await deux.restantes(), avecCopies ? 1 : 0);
-    assert.equal((await deux.duProjet('p1')).length, avecCopies ? 2 : 1);
+    const suivant = await deux.creer(projetDe());
+    assert.ok(suivant.copie);
+    assert.equal(await deux.restantes(), 0);
+    assert.equal((await deux.duProjet('p1')).length, 1);
+  }
+});
+
+test('a late 201 whose immediate cleanup fails stays pending for retry and never shows a link', async () => {
+  const fabrique = new IDBFactory();
+  const locks = fauxLocks();
+  const client = fauxService();
+  const ouvrir = () => ouvrirCopies(fabrique);
+  const un = creerPartage({ client, ouvrir, locks });
+  const deux = creerPartage({ client, ouvrir, locks });
+  let liberer;
+  let parti;
+  const envoye = new Promise((r) => (parti = r));
+  client.avant = () => {
+    parti();
+    client.avant = async () => {};
+    return new Promise((r) => (liberer = r));
+  };
+  const envoi = un.creer(projetDe());
+  await envoye;
+  const bilan = await deux.projetSupprime('p1', true);
+  assert.equal(bilan.restantes, 1);
+  // Server accepts the PUT (201), then network drops on the cleanup DELETE.
+  const supprimerOriginal = client.supprimer.bind(client);
+  client.supprimer = async () => {
+    throw new ErreurService('reseau');
+  };
+  liberer();
+  const resultat = await envoi;
+  assert.deepEqual(resultat, { code: 'supprimee', reprise: null });
+  assert.equal(client.rangees.size, 1);
+  assert.equal(await deux.restantes(), 1);
+  // Retry once the network is back removes the copy completely.
+  client.supprimer = supprimerOriginal;
+  assert.deepEqual(await deux.supprimerRestantes(), { restantes: 0 });
+  assert.equal(client.rangees.size, 0);
+});
+
+test('a lost PUT response followed by 404 keeps the deletion pending until the delayed write is removed', async () => {
+  const fabrique = new IDBFactory();
+  const locks = fauxLocks();
+  const client = fauxService();
+  const ouvrir = () => ouvrirCopies(fabrique);
+  const un = creerPartage({ client, ouvrir, locks });
+  const deux = creerPartage({ client, ouvrir, locks });
+  let libererServeur;
+  let parti;
+  let argsServeur;
+  const envoye = new Promise((r) => (parti = r));
+  const rangerOriginal = client.ranger.bind(client);
+  let premiere = true;
+  client.ranger = async (...args) => {
+    if (!premiere) throw new ErreurService('reseau');
+    premiere = false;
+    argsServeur = args;
+    parti();
+    // Simulate a lost network response on the client while the write is still
+    // suspended on the service (not stored yet when DELETE arrives -> 404).
+    await new Promise((r) => (libererServeur = r));
+    throw new ErreurService('reseau');
+  };
+
+  const envoi = un.creer(projetDe());
+  await envoye;
+  const bilan = await deux.projetSupprime('p1', true);
+  assert.equal(bilan.restantes, 1);
+
+  // Client loses the PUT response; immediate cleanup DELETE gets 404 because
+  // the suspended write has not hit storage yet. Copy must NOT be forgotten.
+  libererServeur();
+  const resultat = await envoi;
+  assert.deepEqual(resultat, { code: 'supprimee', reprise: null });
+  assert.equal(await deux.restantes(), 1);
+
+  // The suspended write now finishes on the service: the copy becomes stored,
+  // and because the browser kept it pending, retry deletes it completely.
+  await rangerOriginal(...argsServeur);
+  assert.equal(client.rangees.size, 1);
+  assert.deepEqual(await deux.supprimerRestantes(), { restantes: 0 });
+  assert.equal(client.rangees.size, 0);
+  assert.equal(await deux.restantes(), 0);
+});
+
+test('individual delete and replacement of an unknown-outcome copy tombstone 404 or keep tracking', async () => {
+  // 1) Individual delete: when the service accepts tombstoning on 404, a delayed PUT gets 410.
+  {
+    const client = fauxService();
+    const { partage } = await partageDe(client);
+    let argsRetardes;
+    const rangerReel = client.ranger.bind(client);
+    client.ranger = async (...args) => {
+      argsRetardes = args;
+      throw new ErreurService('reseau');
+    };
+    assert.equal((await partage.creer(projetDe())).code, 'reseau');
+    const [copie] = await partage.duProjet('p1');
+    assert.equal(copie.issueInconnue, true);
+
+    client.ranger = rangerReel;
+    await partage.supprimer(copie);
+    assert.deepEqual(await partage.duProjet('p1'), []);
+    await assert.rejects(() => rangerReel(...argsRetardes), { code: 'supprimee' });
+    assert.equal(client.rangees.size, 0);
+  }
+
+  // 2) Individual delete: if tombstoning after 404 cannot complete, keep tracking the copy.
+  {
+    const client = fauxService();
+    const { partage } = await partageDe(client);
+    client.panne = 'reseau';
+    assert.equal((await partage.creer(projetDe())).code, 'reseau');
+    const [copie] = await partage.duProjet('p1');
+    assert.equal(copie.issueInconnue, true);
+
+    client.panne = null;
+    client.ranger = async () => {
+      throw new ErreurService('plein');
+    };
+    await assert.rejects(() => partage.supprimer(copie), { code: 'plein' });
+    assert.equal((await partage.duProjet('p1')).length, 1);
+  }
+
+  // 3) Replacement (`remplacee`): tombstones the old id so a delayed PUT cannot publish it,
+  //    and keeps the old waiting copy if tombstoning fails.
+  {
+    const client = fauxService();
+    const { partage } = await partageDe(client);
+    let argsRetardes;
+    const rangerReel = client.ranger.bind(client);
+    client.ranger = async (...args) => {
+      argsRetardes = args;
+      throw new ErreurService('reseau');
+    };
+    assert.equal((await partage.creer(projetDe('v1\n'))).code, 'reseau');
+    const [ancienne] = await partage.duProjet('p1');
+    assert.equal(ancienne.issueInconnue, true);
+
+    client.ranger = async () => {
+      throw new ErreurService('plein');
+    };
+    const refus = await partage.creer(projetDe('v2\n'), { remplacee: ancienne });
+    assert.equal(refus.code, 'plein');
+    assert.equal((await partage.duProjet('p1'))[0].id, ancienne.id);
+
+    client.ranger = rangerReel;
+    const ok = await partage.creer(projetDe('v2\n'), { remplacee: ancienne });
+    assert.ok(ok.copie);
+    await assert.rejects(() => rangerReel(...argsRetardes), { code: 'supprimee' });
+    assert.deepEqual([...client.rangees.keys()], [ok.copie.id]);
+  }
+});
+
+test('crashed sender tab or legacy waiting entry: deletion blocks a delayed PUT with 410', async () => {
+  // 1) Sender tab crashes before PUT finishes (Web Lock released, catch never runs).
+  {
+    const fabrique = new IDBFactory();
+    const client = fauxService();
+    const rangerReel = client.ranger.bind(client);
+    let argsRetardes;
+    let parti;
+    const envoye = new Promise((r) => (parti = r));
+    client.ranger = async (...args) => {
+      argsRetardes = args;
+      parti();
+      return new Promise(() => {});
+    };
+    const ouvrir = () => ouvrirCopies(fabrique);
+    // Separate lock instance models the crashed sender tab whose locks were freed.
+    const un = creerPartage({ client, ouvrir, locks: fauxLocks() });
+    un.creer(projetDe());
+    await envoye;
+
+    // Waiting entry already carries issueInconnue: true before PUT ever resolved.
+    const [attente] = await (await ouvrir()).duProjet('p1');
+    assert.equal(attente.etat, 'attente');
+    assert.equal(attente.issueInconnue, true);
+
+    client.ranger = rangerReel;
+    const deux = creerPartage({ client, ouvrir, locks: fauxLocks() });
+    assert.deepEqual(await deux.projetSupprime('p1', true), { restantes: 0, oubliees: true });
+    assert.deepEqual(await deux.duProjet('p1'), []);
+    await assert.rejects(() => rangerReel(...argsRetardes), { code: 'supprimee' });
+    assert.equal(client.rangees.size, 0);
+  }
+
+  // 2) Legacy waiting entry without `issueInconnue` is still treated as uncertain.
+  {
+    const fabrique = new IDBFactory();
+    const client = fauxService();
+    const preparee = await preparerCopie(projetDe());
+    const base = await ouvrirCopies(fabrique);
+    await base.garder({
+      id: preparee.id,
+      slug: preparee.slug,
+      jeton: preparee.jeton,
+      projet: 'p1',
+      creeLe: 1,
+      etat: 'attente',
+    });
+    const deux = creerPartage({ client, ouvrir: () => ouvrirCopies(fabrique), locks: fauxLocks() });
+    assert.deepEqual(await deux.projetSupprime('p1', true), { restantes: 0, oubliees: true });
+    const empreinteJeton = await empreinte(preparee.jeton);
+    await assert.rejects(() => client.ranger(preparee.id, preparee.octets, empreinteJeton), {
+      code: 'supprimee',
+    });
+    assert.equal(client.rangees.size, 0);
   }
 });
 
@@ -460,8 +724,9 @@ test('a project deleted in another tab before the network request never publishe
       lire: lireProjetCompresse,
     };
     const ouvrir = () => ouvrirCopies(fabrique);
-    const un = creerPartageBrut({ client, ouvrir, format: formatLent });
-    const deux = creerPartage({ client, ouvrir });
+    const locks = locksPour(fabrique);
+    const un = creerPartageBrut({ client, ouvrir, format: formatLent, locks });
+    const deux = creerPartage({ client, ouvrir, locks });
 
     const envoi = un.creer(projetDe());
     await pret;
@@ -491,6 +756,7 @@ test('retrying a failed share after the project was deleted in another tab never
 
   const vraiService = fauxService();
   client.ranger = vraiService.ranger;
+  client.supprimer = vraiService.supprimer;
   await deux.projetSupprime('p1', true);
   const reprise = await un.creer(projetDe(), echec.reprise);
   assert.deepEqual(reprise, { code: 'supprimee', reprise: null });
