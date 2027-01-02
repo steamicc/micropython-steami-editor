@@ -766,3 +766,64 @@ test('700 px: nothing of the curves shows through an open panel', async ({ page 
   });
   expect(dessusTout).toBe(true);
 });
+
+test('1280 px: separators grab from ±10 px with a fine pointer without blocking bottom tabs', async ({
+  page,
+}) => {
+  await ouvrir(page, 1280);
+  const verticale = page.locator('.poignee-verticale').first();
+  const horizontale = page.locator('.poignee-horizontale');
+  expect((await verticale.boundingBox()).width).toBe(1);
+  expect((await horizontale.boundingBox()).height).toBe(1);
+
+  const largeurGauche = async () => (await gauche(page).boundingBox()).width;
+  const hauteurBas = async () => (await page.locator('#bas').boundingBox()).height;
+
+  // Vertical separator: drag starting 10 px left, then 10 px right of its center.
+  for (const [decalage, dx] of [
+    [-10, 40],
+    [10, -40],
+  ]) {
+    const avant = await largeurGauche();
+    const b = await verticale.boundingBox();
+    const x = b.x + b.width / 2 + decalage;
+    const y = b.y + b.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y, { steps: 6 });
+    await page.mouse.up();
+    const apres = await largeurGauche();
+    if (dx > 0) expect(apres).toBeGreaterThan(avant + 20);
+    else expect(apres).toBeLessThan(avant - 20);
+  }
+
+  // Horizontal separator: drag starting 10 px above, then 10 px below its center.
+  for (const [decalage, dy] of [
+    [-10, -50],
+    [10, 50],
+  ]) {
+    const avant = await hauteurBas();
+    const b = await horizontale.boundingBox();
+    const x = b.x + b.width / 2;
+    const y = b.y + b.height / 2 + decalage;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + dy, { steps: 6 });
+    await page.mouse.up();
+    const apres = await hauteurBas();
+    if (dy < 0) expect(apres).toBeGreaterThan(avant + 20);
+    else expect(apres).toBeLessThan(avant - 20);
+  }
+
+  // Bottom tabs adjacent to the horizontal separator remain clickable across their full height.
+  const courbes = onglet(page, TEXTES.ongletCourbes);
+  const consoleOnglet = onglet(page, TEXTES.ongletConsole);
+  const boxCourbes = await courbes.boundingBox();
+  await courbes.click({ position: { x: boxCourbes.width / 2, y: 2 } });
+  await expect(courbes).toHaveAttribute('aria-selected', 'true');
+  const boxConsole = await consoleOnglet.boundingBox();
+  await consoleOnglet.click({ position: { x: boxConsole.width / 2, y: boxConsole.height - 2 } });
+  await expect(consoleOnglet).toHaveAttribute('aria-selected', 'true');
+  await courbes.click({ position: { x: boxCourbes.width / 2, y: boxCourbes.height / 2 } });
+  await expect(courbes).toHaveAttribute('aria-selected', 'true');
+});
