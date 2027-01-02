@@ -1,5 +1,5 @@
-// Non-text and text contrasts of the editor tokens and status pills (WCAG 2.1 AA,
-// 1.4.3 and 1.4.11).
+// Non-text and text contrasts of the editor tokens in light and dark themes
+// (WCAG 2.1 AA, 1.4.3 and 1.4.11).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -14,8 +14,18 @@ const blocDe = (css, selecteur) => {
 };
 
 const commun = lire('./commun.css');
-const style = lire('./style.css');
-const tokens = variables(blocDe(commun, ':root'));
+const tokensCss = lire('./tokens.css');
+const sombreDebut = tokensCss.indexOf('@media (prefers-color-scheme: dark)');
+assert.notEqual(sombreDebut, -1, 'dark theme media query');
+
+const clair = {
+  ...variables(blocDe(commun, ':root')),
+  ...variables(blocDe(tokensCss.slice(0, sombreDebut), ':root')),
+};
+const sombre = {
+  ...clair,
+  ...variables(blocDe(tokensCss.slice(sombreDebut), ':root')),
+};
 
 const luminance = (hex) => {
   const [r, v, b] = [1, 3, 5]
@@ -28,47 +38,59 @@ const contraste = (a, b) => {
   return (haut + 0.05) / (bas + 0.05);
 };
 
-test('editor tokens meet WCAG AA text (4.5:1) and non-text (3:1) contrast', () => {
-  const paires = [
-    ['encre', 'surface', 4.5],
-    ['encre', 'fond', 4.5],
-    ['encre', 'accent', 4.5],
-    ['gris', 'surface', 4.5],
-    ['gris', 'fond', 4.5],
-    ['accent-texte', 'surface', 4.5],
-    ['accent-texte', 'fond', 4.5],
-    ['accent-texte', 'accent-fond', 4.5],
-    ['alerte-encre', 'alerte-fond', 4.5],
-    ['erreur-encre', 'surface', 4.5],
-    ['console-encre', 'console-fond', 4.5],
-    ['bordure-champ', 'surface', 3],
-    ['bordure-champ', 'fond', 3],
-  ];
-  for (const [dessus, dessous, minimum] of paires) {
-    const r = contraste(tokens[dessus], tokens[dessous]);
-    assert.ok(r >= minimum, `${dessus} on ${dessous}: ${r.toFixed(2)} < ${minimum}`);
-  }
-});
+const PAIRES = [
+  ['encre', 'surface', 4.5],
+  ['encre', 'fond', 4.5],
+  ['sur-accent', 'accent', 4.5],
+  ['gris', 'surface', 4.5],
+  ['gris', 'fond', 4.5],
+  ['accent-texte', 'surface', 4.5],
+  ['accent-texte', 'fond', 4.5],
+  ['accent-texte', 'accent-fond', 4.5],
+  ['alerte-encre', 'alerte-fond', 4.5],
+  ['erreur-encre', 'erreur-fond', 4.5],
+  ['erreur-encre', 'surface', 4.5],
+  ['danger-texte', 'danger-fond', 4.5],
+  ['succes-encre', 'succes-fond', 4.5],
+  ['lien', 'surface', 4.5],
+  ['lien', 'fond', 4.5],
+  ['texte-aide', 'surface', 4.5],
+  ['bulle-encre', 'bulle-fond', 4.5],
+  ['texte-faute', 'survol-faute', 4.5],
+  ['nom-texte-faute', 'nom-survol-faute', 4.5],
+  ['console-encre', 'console-fond', 4.5],
+  ['console-discret', 'console-fond', 4.5],
+  ['console-erreur', 'console-fond', 4.5],
+  ['syntaxe-mot-cle', 'surface', 4.5],
+  ['syntaxe-chaine', 'surface', 4.5],
+  ['syntaxe-nombre', 'surface', 4.5],
+  ['syntaxe-fonction', 'surface', 4.5],
+  ['syntaxe-commentaire', 'surface', 4.5],
+  ['bordure-champ', 'surface', 3],
+  ['bordure-champ', 'fond', 3],
+  ['succes-point', 'succes-fond', 3],
+  ['alerte-point', 'alerte-fond', 3],
+  ['voie-1', 'surface-subtile', 3],
+  ['voie-2', 'surface-subtile', 3],
+  ['voie-3', 'surface-subtile', 3],
+  ['voie-4', 'surface-subtile', 3],
+];
 
-test('active tab indicator and board status dots meet 3:1 non-text contrast', () => {
+for (const [nom, theme] of Object.entries({ clair, sombre })) {
+  test(`editor tokens meet WCAG AA contrast in ${nom} theme`, () => {
+    for (const [dessus, dessous, minimum] of PAIRES) {
+      assert.ok(theme[dessus], `missing token --${dessus} in ${nom}`);
+      assert.ok(theme[dessous], `missing token --${dessous} in ${nom}`);
+      const r = contraste(theme[dessus], theme[dessous]);
+      assert.ok(r >= minimum, `${nom}: ${dessus} on ${dessous}: ${r.toFixed(2)} < ${minimum}`);
+    }
+  });
+}
+
+test('active tab indicator uses accessible accent text token', () => {
   const ongletActif = blocDe(
     commun,
     ":is(.onglet, .onglet-bas, .onglet-code)[aria-selected='true']",
   );
   assert.match(ongletActif, /border-bottom-color:\s*var\(--accent-texte\)/);
-
-  const vert = style.match(
-    /\.etat-carte-programme \.etat-carte-point\s*\{\s*background:\s*(#[0-9a-f]{6})/i,
-  );
-  assert.ok(vert, 'green board status dot color');
-  assert.ok(contraste(vert[1], '#e8f5ee') >= 3, `green dot ${vert[1]} on #e8f5ee < 3`);
-
-  const ambre = style.match(
-    /\.etat-carte-televersement \.etat-carte-point\s*\{\s*background:\s*(#[0-9a-f]{6})/i,
-  );
-  assert.ok(ambre, 'amber board status dot color');
-  assert.ok(
-    contraste(ambre[1], tokens['alerte-fond']) >= 3,
-    `amber dot ${ambre[1]} on ${tokens['alerte-fond']} < 3`,
-  );
 });

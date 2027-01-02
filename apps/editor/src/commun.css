@@ -47,7 +47,7 @@ body {
   margin: 0;
   background: var(--fond);
   font-family: var(--police);
-  font-size: 14px;
+  font-size: 0.875rem;
   color: var(--encre);
 }
 

@@ -2,7 +2,12 @@ import { createRoot } from 'react-dom/client';
 import './polices.css';
 // In this order: at the same weight, the rules of a sheet win over those before it.
 import './commun.css';
+import './tokens.css';
 import './style.css';
+import './exemples/exemples.css';
+import './carte/console.css';
+import './partage/partage.css';
+import './reference/reference.css';
 import './simulateur/simulateur.css';
 import './disposition/presentation.css';
 import { App } from './App.jsx';

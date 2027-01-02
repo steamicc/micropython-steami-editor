@@ -1,0 +1,307 @@
+/* The tabs, then the tools of the one shown (the console: its note and Effacer). */
+.barre-bas {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--onglets);
+  padding-right: 4px;
+  border-bottom: 1px solid var(--bordure);
+}
+
+.onglets-bas {
+  flex: none;
+  display: flex;
+  height: 100%;
+}
+
+.outils-bas {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Too narrow for the tabs and the tools of the one shown: these go below. */
+@media (max-width: 640px) {
+  .barre-bas:has(> .outils-bas:not(:empty)) {
+    flex-wrap: wrap;
+    height: auto;
+  }
+
+  .barre-bas > .onglets-bas {
+    flex: 1 1 0;
+    min-width: 0;
+    height: var(--onglets);
+    /* Those that do not fit are a swipe away. */
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .onglets-bas > .onglet-bas {
+    flex: none;
+  }
+
+  .barre-bas > .outils-bas:not(:empty) {
+    flex: 1 1 100%;
+    order: 1;
+    padding-bottom: 4px;
+  }
+}
+
+/* The button of the sound, alone, never takes a row of its own: the board needs the height. */
+@media (max-width: 640px) {
+  .barre-bas:has(.simu-outils) {
+    position: relative;
+    flex-wrap: nowrap;
+  }
+
+  .barre-bas > .outils-bas:has(.simu-outils) {
+    flex: none;
+    order: 0;
+    padding-bottom: 0;
+  }
+}
+
+/* No room next to the tabs: over the corner of the view of the board, which is empty. */
+@media (max-width: 389px) {
+  .barre-bas > .outils-bas:has(.simu-outils) {
+    position: absolute;
+    z-index: 1;
+    top: calc(100% + 4px);
+    left: 4px;
+    border-radius: 6px;
+    background: var(--surface);
+  }
+}
+
+/* Five tabs beside the tools of the analyser; on a phone, beside the button of the sound and the
+   one that enlarges. */
+@media (max-width: 760px) {
+  .onglets-bas > .onglet-bas {
+    padding-inline: 5px;
+  }
+
+  .outils-bas > .choix-vue button {
+    padding-inline: 7px;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 415px) {
+  .onglets-bas > .onglet-bas {
+    padding-inline: 3px;
+  }
+}
+
+.volet-bas {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.console {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.console-entete {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.console-note {
+  flex: 1;
+  font-size: 0.75rem;
+  color: var(--gris);
+}
+
+.console-vide {
+  color: var(--console-discret);
+}
+
+.console-erreur {
+  color: var(--console-erreur);
+}
+
+/* What the error means: it scrolls rather than hide the output, and keeps its title
+   and its button. The text says it is an error, not only the colour. */
+.console-explication {
+  flex: 0 1000 auto;
+  overflow: auto;
+}
+
+/* Title and 2 lines of advice. Too tall, it scrolls: a shadow at the bottom tells it,
+   which the first layer hides once at the end. */
+.console-explication:not(:empty) {
+  min-height: 64px;
+  background:
+    linear-gradient(var(--erreur-fond), var(--erreur-fond)) bottom / 100% 8px no-repeat local,
+    linear-gradient(transparent, var(--erreur-ombre)) bottom / 100% 8px no-repeat scroll,
+    var(--erreur-fond);
+}
+
+.erreur-encart {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 12px;
+  padding: 7px 12px;
+  border-left: 4px solid var(--erreur-encre);
+  color: var(--erreur-encre);
+  font-size: 0.8125rem;
+  line-height: 19px;
+}
+
+.erreur-texte {
+  flex: 1 1 300px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.erreur-texte p {
+  margin: 0;
+}
+
+.erreur-texte .erreur-titre {
+  font-weight: 600;
+}
+
+.erreur-encart .bouton {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 3 lines, before the field below takes more than one. */
+.console-sortie {
+  flex: 1 1 66px;
+  min-height: 0;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  padding: 6px 10px;
+  background: var(--console-fond);
+  color: var(--console-encre);
+  font-family: var(--police-code);
+  font-size: 0.8125rem;
+  line-height: 18px;
+}
+
+/* A small window: 2 whole lines, under the 2 lines of advice. */
+@media (max-height: 700px) {
+  .console-sortie {
+    padding-block: 2px;
+  }
+}
+
+/* The line typed for the board, under its output */
+
+.saisie {
+  flex: 0 1000 auto;
+  min-height: var(--cible);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px 0 10px;
+  border-top: 1px solid var(--console-bordure);
+  background: var(--console-fond);
+  color: var(--console-encre);
+  font-family: var(--police-code);
+  font-size: 0.8125rem;
+  font-variant-ligatures: none; /* what is typed, as typed: != and >>> */
+}
+
+.saisie-invite {
+  color: var(--console-invite);
+}
+
+/* In its place, for the output of the simulator. */
+.saisie-absente {
+  margin: 0;
+  color: var(--console-invite);
+  font-family: var(--police);
+}
+
+.saisie-absente .saisie-invite {
+  font-family: var(--police-code);
+}
+
+.saisie .bouton {
+  color: var(--console-encre);
+}
+
+.saisie .bouton:hover:not([aria-disabled='true']) {
+  background: var(--console-bordure);
+}
+
+.saisie .bouton[aria-disabled='true'] {
+  color: var(--console-inactif);
+}
+
+.saisie-champ {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--cible);
+  max-height: 100%;
+  padding: 5px 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 18px;
+  resize: none;
+}
+
+.saisie-champ::placeholder {
+  white-space: nowrap;
+  color: var(--console-invite);
+  opacity: 1;
+}
+
+.saisie-champ:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* Short messages under the header */
+
+.avis {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 4px 12px;
+  background: var(--accent-fond);
+  color: var(--encre);
+  border-bottom: 1px solid var(--bordure);
+}
+
+.avis-erreur {
+  background: var(--erreur-fond);
+  color: var(--erreur-encre);
+  font-weight: 500;
+}
+
+.avis p {
+  margin: 0;
+}
+
+.avis .bouton {
+  flex: none;
+}
+
+.avis-lien {
+  flex: 1;
+  min-width: 0;
+  height: var(--cible);
+  padding: 0 8px;
+  border: 1px solid var(--bordure-champ);
+  border-radius: 6px;
+  font-family: var(--police-code);
+  font-size: 0.8125rem;
+}

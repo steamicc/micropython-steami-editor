@@ -33,7 +33,7 @@
   margin: 0;
   padding: 2px 12px 0;
   border-bottom: 2px solid var(--accent-texte);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
 }
 
@@ -80,7 +80,7 @@
   border-radius: 4px;
   background: rgb(0 0 0 / 0.75);
   color: #fff;
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.3;
   text-align: center;
   pointer-events: none;
@@ -227,7 +227,7 @@
   max-height: 45cqh;
   overflow: auto;
   padding: 10px 14px 12px;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .simu-reglages p {
@@ -280,7 +280,7 @@
 .simu-deplier {
   margin: 0;
   color: var(--gris);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
 }
 
@@ -367,6 +367,7 @@
   transform: translateY(2px);
   border-color: var(--accent-survol);
   background: var(--accent);
+  color: var(--sur-accent, #15171c);
   box-shadow: none;
 }
 
@@ -400,7 +401,7 @@
 .simu-config,
 .simu-fichier {
   font-family: var(--police-code);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .simu-fichier {
@@ -454,7 +455,7 @@
 .simu-utile {
   margin-left: 6px;
   color: var(--gris);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .simu-voisins {
@@ -776,7 +777,7 @@
 .simu-reglages .ext-detail {
   margin: 4px 0 8px;
   font-family: var(--police-code);
-  font-size: 12px;
+  font-size: 0.75rem;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }

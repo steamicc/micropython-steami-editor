@@ -1,4 +1,5 @@
 import { TEXTES } from '../textes/fr.mjs';
+import '../courbes/courbes.css';
 import { aFinirAvantDeFermer } from './situation.mjs';
 import { useModulesJacdac } from './useJacdac.js';
 

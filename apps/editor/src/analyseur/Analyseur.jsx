@@ -1,5 +1,6 @@
 import { useContext, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import './analyseur.css';
 import {
   allerAuFront,
   changeEntre,
@@ -27,10 +28,15 @@ import { BOUTON_DE, BROCHES_SIMULEES } from '../simulateur/analyseur.mjs';
 import { telechargerOctets } from '@steamicc/board-connection/telechargement';
 import { TEXTES } from '../textes/fr.mjs';
 
-// One colour per channel, in the order of the pins.
-export const COULEURS_VOIES = ['#1d4ed8', '#c2410c', '#0f766e', '#7c3aed'];
-const COULEUR_A = '#1d4ed8';
-const COULEUR_B = '#c2410c';
+// One colour per channel, in the order of the pins (tokens.css).
+export const COULEURS_VOIES = [
+  'var(--voie-1, #1d4ed8)',
+  'var(--voie-2, #c2410c)',
+  'var(--voie-3, #0f766e)',
+  'var(--voie-4, #7c3aed)',
+];
+const COULEUR_A = COULEURS_VOIES[0];
+const COULEUR_B = COULEURS_VOIES[1];
 const MAX_BROCHES = 4;
 const NOTES = Object.fromEntries(BROCHES_PORT_A.map((b) => [b.nom, b.note ?? '']));
 
