@@ -99,6 +99,8 @@ test('a narrow window: the capture goes on in the tab of the simulator', async (
   await onglet(page, TEXTES.ongletAnalyseur).click();
   await expect(chronogramme(page, 'P5')).toBeVisible();
   await expect(page.getByText(TEXTES.analyseurSimuleCachee)).toBeVisible();
+  await bouton(page, TEXTES.afficherSimulateur).click();
+  await expect(onglet(page, TEXTES.ongletSimulateur)).toHaveAttribute('aria-selected', 'true');
 });
 
 test('400 px: the tools of the analyser do not cover the tabs', async ({ page }) => {

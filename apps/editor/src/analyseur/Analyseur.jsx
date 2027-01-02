@@ -193,14 +193,27 @@ function Reglages({ reglages, onReglages, simule, enLigne, children }) {
 }
 
 // What to know before « Capturer »: a program runs, or the simulated board is hidden.
-const Notes = ({ id, programme, simule, carteCachee }) => (
+const Notes = ({ id, programme, simule, carteCachee, onMontrerSimulateur }) => (
   <>
     {programme && (
       <p className="fichier-carte-note" id={id}>
         {simule ? TEXTES.analyseurSimuleProgramme : TEXTES.analyseurProgrammeTourne}
       </p>
     )}
-    {carteCachee && <p className="fichier-carte-note">{TEXTES.analyseurSimuleCachee}</p>}
+    {carteCachee && (
+      <p className="fichier-carte-note analyseur-note-action">
+        <span>{TEXTES.analyseurSimuleCachee}</span>
+        {onMontrerSimulateur && (
+          <button
+            type="button"
+            className="bouton bouton-bordure bouton-petit"
+            onClick={onMontrerSimulateur}
+          >
+            {TEXTES.afficherSimulateur}
+          </button>
+        )}
+      </p>
+    )}
   </>
 );
 
@@ -212,8 +225,9 @@ const Erreur = ({ texte }) => (
 );
 
 function Vide(props) {
-  const { simule, carteCachee, reglages } = props;
+  const { simule, carteCachee, reglages, onMontrerSimulateur } = props;
   const bouton = BOUTON_DE[reglages.declenchement?.broche] ?? null;
+  const montrer = simule && carteCachee && onMontrerSimulateur;
   return (
     <div className="analyseur-vide">
       <div className="analyseur-vide-contenu">
@@ -226,6 +240,11 @@ function Vide(props) {
         </p>
         <Reglages {...props}>
           <Capturer {...props} />
+          {montrer && (
+            <button type="button" className="bouton bouton-bordure" onClick={onMontrerSimulateur}>
+              {TEXTES.afficherSimulateur}
+            </button>
+          )}
         </Reglages>
         <Notes {...props} id={props.idNote} carteCachee={false} />
         <Erreur texte={props.erreur} />
@@ -471,6 +490,7 @@ export function Analyseur({
   nomProjet,
   simule = false,
   carteCachee = false,
+  onMontrerSimulateur = null,
 }) {
   const { capture, enCours, ancienne, erreur } = analyseur;
   const n = capture?.echantillons.length ?? 0;
@@ -499,6 +519,7 @@ export function Analyseur({
     idNote,
     simule,
     carteCachee,
+    onMontrerSimulateur,
     erreur,
   };
   if (!capture) return <Vide {...proprietes} />;

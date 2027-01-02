@@ -35,6 +35,7 @@ const ACTIONS = [
   'basculer',
   'changerTailles',
   'choisirBas',
+  'choisirCible',
   'choisirGauche',
   'degagerCode',
   'donnerFocus',
@@ -42,6 +43,7 @@ const ACTIONS = [
   'lancer',
   'montrer',
   'montrerConsole',
+  'montrerEntree',
   'rendreFocus',
 ];
 

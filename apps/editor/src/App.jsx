@@ -370,6 +370,14 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     setErreurConnue({ cible, presente: erreurPresente });
     if (erreurConnue.cible === cible && erreurPresente) miseEnPage.montrerConsole();
   }
+  // When a program waits for input() while the bottom panel is closed, reveal the console
+  // without tearing away an already visible tab (such as the simulator on a narrow window).
+  const entreeAttendue = sortieVue.saisie?.etat === 'entree';
+  const [entreeConnue, setEntreeConnue] = useState({ cible, attendue: entreeAttendue });
+  if (entreeConnue.cible !== cible || entreeConnue.attendue !== entreeAttendue) {
+    setEntreeConnue({ cible, attendue: entreeAttendue });
+    if (entreeConnue.cible === cible && entreeAttendue) miseEnPage.montrerEntree();
+  }
   const messagesProjet = useMessagesProjet({
     lectureSeule,
     etatEnregistrement,
@@ -752,6 +760,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
         possible: true,
         programme: simulateur.arretPossible,
         carteCachee: !visibles.droite,
+        onMontrerSimulateur: () => miseEnPage.montrer('droite'),
       }
     : {
         analyseur: liaison.analyseur,
@@ -852,7 +861,10 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
         simulateur: isolation === 'ok' ? null : TEXTES.simulateurIsolation[isolation],
         carte: absent,
       }}
-      onChoisir={viser}
+      onChoisir={(nouvelle) => {
+        viser(nouvelle);
+        miseEnPage.choisirCible(nouvelle);
+      }}
       onRefuser={(texte) => setAvis({ texte })}
     />
   );

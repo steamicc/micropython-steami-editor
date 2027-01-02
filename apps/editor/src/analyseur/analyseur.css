@@ -898,6 +898,13 @@ li.signal-trame {
   margin: 4px 10px 0;
 }
 
+.analyseur-note-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
 /* A high panel, enlarged for example: higher diagrams. */
 @container analyseur (min-height: 480px) {
   .analyseur-voie {
