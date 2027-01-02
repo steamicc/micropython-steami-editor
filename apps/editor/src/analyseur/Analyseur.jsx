@@ -1,4 +1,4 @@
-import { useContext, useId, useMemo, useState } from 'react';
+import { useContext, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   allerAuFront,
@@ -229,10 +229,11 @@ function Vide(props) {
   );
 }
 
-// One row per channel: the pin, then its levels over the window. A click places
-// the cursor A, Maj+click the cursor B.
-function Voie({ capture, voie, vue, onPlacer }) {
+// One row per channel: the pin, then its levels over the window. A tap, click or
+// drag places the active cursor (A or B); Maj+click places B directly.
+function Voie({ capture, voie, vue, repereActif, onPlacer }) {
   const broche = capture.broches[voie];
+  const glisse = useRef(null);
   const points = useMemo(
     () => marches(capture.echantillons, voie, { de: vue.de, a: vue.a }),
     [capture, voie, vue.de, vue.a],
@@ -241,13 +242,33 @@ function Voie({ capture, voie, vue, onPlacer }) {
   const visible = (i) => i !== null && i >= vue.de && i <= vue.a;
   const niveau = vue.A === null ? null : niveauA(capture, voie, vue.A);
 
-  function placer(e) {
+  function indiceDe(e) {
     const boite = e.currentTarget.getBoundingClientRect();
     const fraction = (e.clientX - boite.left) / boite.width;
     const n = capture.echantillons.length;
     // mesurer() does not clamp: the cursor stays within the capture.
-    const i = Math.min(n, Math.max(0, Math.round(vue.de + fraction * (vue.a - vue.de))));
-    onPlacer(e.shiftKey ? 'B' : 'A', i);
+    return Math.min(n, Math.max(0, Math.round(vue.de + fraction * (vue.a - vue.de))));
+  }
+
+  function surAppui(e) {
+    if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const repere = e.shiftKey ? 'B' : repereActif;
+    glisse.current = { id: e.pointerId, repere };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    onPlacer(repere, indiceDe(e));
+  }
+
+  function surDeplacement(e) {
+    if (glisse.current?.id !== e.pointerId) return;
+    onPlacer(glisse.current.repere, indiceDe(e));
+  }
+
+  function arreterGlisse(e) {
+    if (glisse.current?.id !== e.pointerId) return;
+    glisse.current = null;
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
   }
 
   return (
@@ -270,7 +291,13 @@ function Voie({ capture, voie, vue, onPlacer }) {
         aria-label={TEXTES.analyseurChronogramme(broche)}
         // A double click or Maj+click selects the text around otherwise.
         onMouseDown={(e) => e.preventDefault()}
-        onClick={placer}
+        onPointerDown={surAppui}
+        onPointerMove={surDeplacement}
+        onPointerUp={arreterGlisse}
+        onPointerCancel={arreterGlisse}
+        onLostPointerCapture={() => {
+          glisse.current = null;
+        }}
       >
         <polyline
           points={points}
@@ -322,33 +349,55 @@ function annonceDe(position, autre, capture) {
   return phrases.join(', ');
 }
 
-// A cursor and its time, moved with the keyboard. autre: the other one, { nom, position }.
-function Repere({ nom, couleur, position, autre, capture, onTouche }) {
+// A cursor and its time, moved with the keyboard or stepped with buttons, and
+// clicked/tapped to choose which cursor a tap on the diagram places.
+function Repere({ nom, couleur, position, autre, capture, actif, onChoisir, onTouche }) {
   const temps =
     position === null ? null : formaterInstant(position, capture.frequence, capture.front);
   return (
-    <span
-      role="slider"
-      tabIndex={0}
-      className="analyseur-repere"
-      aria-label={TEXTES.analyseurRepere(nom)}
-      aria-valuemin={0}
-      aria-valuemax={capture.echantillons.length}
-      aria-valuenow={position ?? 0}
-      aria-valuetext={
-        position === null ? TEXTES.analyseurRepereAbsent : annonceDe(position, autre, capture)
-      }
-      onKeyDown={(e) => {
-        if (e.ctrlKey || e.altKey || e.metaKey) return;
-        if (onTouche(e.key, e.shiftKey)) e.preventDefault();
-      }}
-    >
-      <strong style={{ color: couleur }}>{nom}</strong> {temps ?? '–'}
+    <span className="analyseur-repere-groupe" data-actif={actif || undefined}>
+      <span
+        role="slider"
+        tabIndex={0}
+        className="analyseur-repere"
+        aria-label={TEXTES.analyseurRepere(nom)}
+        aria-valuemin={0}
+        aria-valuemax={capture.echantillons.length}
+        aria-valuenow={position ?? 0}
+        aria-valuetext={
+          position === null ? TEXTES.analyseurRepereAbsent : annonceDe(position, autre, capture)
+        }
+        onClick={onChoisir}
+        onKeyDown={(e) => {
+          if (e.ctrlKey || e.altKey || e.metaKey) return;
+          if (onTouche(e.key, e.shiftKey)) e.preventDefault();
+        }}
+      >
+        <strong style={{ color: couleur }}>{nom}</strong> {temps ?? '–'}
+      </span>
+      <BoutonIcone
+        icone="precedent"
+        nom={TEXTES.analyseurReperePrecedent(nom)}
+        className="analyseur-pas"
+        onClick={() => {
+          onChoisir();
+          onTouche('ArrowLeft', false);
+        }}
+      />
+      <BoutonIcone
+        icone="suivant"
+        nom={TEXTES.analyseurRepereSuivant(nom)}
+        className="analyseur-pas"
+        onClick={() => {
+          onChoisir();
+          onTouche('ArrowRight', false);
+        }}
+      />
     </span>
   );
 }
 
-function Mesures({ capture, vue, onTouche }) {
+function Mesures({ capture, vue, repereActif, onChoisir, onTouche }) {
   const { A, B } = vue;
   const mesures =
     A !== null && B !== null && A !== B
@@ -362,6 +411,8 @@ function Mesures({ capture, vue, onTouche }) {
         position={A}
         autre={{ nom: TEXTES.analyseurRepereB, position: B }}
         capture={capture}
+        actif={repereActif === 'A'}
+        onChoisir={() => onChoisir('A')}
         onTouche={(touche, maj) => onTouche('A', touche, maj)}
       />
       <Repere
@@ -370,6 +421,8 @@ function Mesures({ capture, vue, onTouche }) {
         position={B}
         autre={{ nom: TEXTES.analyseurRepereA, position: A }}
         capture={capture}
+        actif={repereActif === 'B'}
+        onChoisir={() => onChoisir('B')}
         onTouche={(touche, maj) => onTouche('B', touche, maj)}
       />
       {mesures && (
@@ -418,7 +471,11 @@ export function Analyseur({
   const toutVoir = { capture, de: 0, a: n, A: null, B: null };
   // The window and the cursors, back to the whole capture when another comes.
   const [vue, setVue] = useState(toutVoir);
-  if (vue.capture !== capture) setVue(toutVoir);
+  const [repereActif, setRepereActif] = useState('A');
+  if (vue.capture !== capture) {
+    setVue(toutVoir);
+    if (repereActif !== 'A') setRepereActif('A');
+  }
   const outils = useContext(OutilsOnglet);
   // Folded, the settings are in short on their button: the room goes to the diagrams.
   const [deplies, setDeplies] = useState(false);
@@ -528,11 +585,18 @@ export function Analyseur({
               capture={capture}
               voie={voie}
               vue={vue}
-              onPlacer={(repere, i) => setVue({ ...vue, [repere]: i })}
+              repereActif={repereActif}
+              onPlacer={(repere, i) => setVue((v) => ({ ...v, [repere]: i }))}
             />
           ))}
         </div>
-        <Mesures capture={capture} vue={vue} onTouche={deplacerRepere} />
+        <Mesures
+          capture={capture}
+          vue={vue}
+          repereActif={repereActif}
+          onChoisir={setRepereActif}
+          onTouche={deplacerRepere}
+        />
         <div className="analyseur-bandeau">
           <span>
             {(enCours || ancienne) && <strong>{TEXTES.analyseurAncienne} </strong>}

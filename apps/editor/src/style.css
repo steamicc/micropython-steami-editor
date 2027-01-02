@@ -3487,13 +3487,16 @@ li.signal-trame {
   border: 1px solid var(--surface-douce);
   border-radius: 4px;
   cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .analyseur-mesures {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 16px;
+  gap: 4px 12px;
   margin-top: 6px;
   font-size: 13px;
 }
@@ -3509,9 +3512,36 @@ li.signal-trame {
   opacity: 0.45;
 }
 
+.analyseur-repere-groupe {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 1px 2px 1px 6px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+}
+
+.analyseur-repere-groupe[data-actif] {
+  background: var(--accent-fond);
+  border-color: var(--accent-texte);
+}
+
 .analyseur-repere {
+  padding-right: 3px;
   border-radius: 4px;
-  cursor: default;
+  cursor: pointer;
+}
+
+.analyseur-pas {
+  width: 24px;
+  height: 24px;
+}
+
+@media (pointer: coarse) {
+  .analyseur-pas {
+    width: var(--cible);
+    height: var(--cible);
+  }
 }
 
 .analyseur-mesure {

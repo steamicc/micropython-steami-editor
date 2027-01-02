@@ -465,3 +465,24 @@ test('a stalled or failing DMA displays a distinct DMA error message', async ({ 
   await bouton(page, TEXTES.analyseurCapturer).click();
   await expect(page.locator('.messages-carte')).toContainText(TEXTES.analyseurErreurDma);
 });
+
+test('without Shift or keyboard: selecting B places it on tap/drag and step buttons move cursors', async ({
+  page,
+}) => {
+  await ouvrir(page, { captures: [capturePwm(200)] });
+  await capturer(page);
+  const repereA = page.getByRole('slider', { name: TEXTES.analyseurRepere('A') });
+  const repereB = page.getByRole('slider', { name: TEXTES.analyseurRepere('B') });
+  // Tap places A by default.
+  await cliquer(page, 0.25);
+  await expect(repereA).toHaveText('A 0,500 ms');
+  // Selecting B lets a plain tap/drag place B without holding Shift.
+  await repereB.click();
+  await cliquer(page, 0.75);
+  await expect(repereB).toHaveText('B 1,500 ms');
+  // Step buttons advance/retreat cursors by one sample without a keyboard.
+  await bouton(page, TEXTES.analyseurRepereSuivant('A')).click();
+  await expect(repereA).toHaveText('A 0,510 ms');
+  await bouton(page, TEXTES.analyseurReperePrecedent('B')).click();
+  await expect(repereB).toHaveText('B 1,490 ms');
+});

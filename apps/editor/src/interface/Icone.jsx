@@ -23,6 +23,8 @@ const TRACES = {
   reprendre: 'M5 3l8 5-8 5z',
   son: 'M2.5 6v4H5l3.5 3V3L5 6zM10.8 5.8a3.2 3.2 0 0 1 0 4.4M12.6 4a5.7 5.7 0 0 1 0 8',
   sonCoupe: 'M2.5 6v4H5l3.5 3V3L5 6zM10.8 6.2l3.4 3.6M14.2 6.2l-3.4 3.6',
+  precedent: 'M10 4L6 8l4 4',
+  suivant: 'M6 4l4 4-4 4',
 };
 
 export function Icone({ nom }) {
