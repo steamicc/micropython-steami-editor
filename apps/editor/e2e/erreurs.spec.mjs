@@ -228,6 +228,62 @@ test('comment added above an error: « Voir la ligne » shifts to the faulty lin
   await expect(encart(page)).toHaveCount(0);
 });
 
+test('identical statement added in another block after deleting the faulty one asks to re-run instead of jumping there', async ({
+  page,
+}) => {
+  const avant = 'if mesure_disponible:\n    print(mesure)\nif debug:\n    pass\n';
+  const apres = 'if mesure_disponible:\n    pass\nif debug:\n    print(mesure)\n';
+  await ouvrir(page, {}, { 'main.py': avant });
+  await tracer(page, ['"<stdin>", line 2, in <module>'], "NameError: name 'mesure' isn't defined");
+  await essayer(page);
+  await expect(voir(page, 'main.py', 2)).toBeVisible();
+  await voir(page, 'main.py', 2).click();
+  await expect(ligneRouge(page)).toHaveText('print(mesure)');
+
+  await remplir(page, apres);
+  await expect(voir(page, 'main.py', 2)).toHaveCount(0);
+  await expect(voir(page, 'main.py', 4)).toHaveCount(0);
+  await expect(ligneRouge(page)).toHaveCount(0);
+  await expect(encart(page)).toContainText(TEXTES.erreurFichierModifie('main.py'));
+  await expect(bouton(page, TEXTES.erreurRelancer)).toBeVisible();
+});
+
+test('identical statement moved into another multiline-header block asks to re-run instead of jumping there', async ({
+  page,
+}) => {
+  const avant = 'if (\n    capteur_actif\n):\n    print(mesure)\nif (\n    debug\n):\n    pass\n';
+  const apres = 'if (\n    capteur_actif\n):\n    pass\nif (\n    debug\n):\n    print(mesure)\n';
+  await ouvrir(page, {}, { 'main.py': avant });
+  await tracer(page, ['"<stdin>", line 4, in <module>'], "NameError: name 'mesure' isn't defined");
+  await essayer(page);
+  await expect(voir(page, 'main.py', 4)).toBeVisible();
+
+  await remplir(page, apres);
+  await expect(voir(page, 'main.py', 4)).toHaveCount(0);
+  await expect(voir(page, 'main.py', 8)).toHaveCount(0);
+  await expect(ligneRouge(page)).toHaveCount(0);
+  await expect(encart(page)).toContainText(TEXTES.erreurFichierModifie('main.py'));
+  await expect(bouton(page, TEXTES.erreurRelancer)).toBeVisible();
+});
+
+test('headers differing only by spaces inside string literals are not confused', async ({
+  page,
+}) => {
+  const avant = 'if etat == "a  b":\n    print(mesure)\nif etat == "a b":\n    pass\n';
+  const apres = 'if etat == "a  b":\n    pass\nif etat == "a b":\n    print(mesure)\n';
+  await ouvrir(page, {}, { 'main.py': avant });
+  await tracer(page, ['"<stdin>", line 2, in <module>'], "NameError: name 'mesure' isn't defined");
+  await essayer(page);
+  await expect(voir(page, 'main.py', 2)).toBeVisible();
+
+  await remplir(page, apres);
+  await expect(voir(page, 'main.py', 2)).toHaveCount(0);
+  await expect(voir(page, 'main.py', 4)).toHaveCount(0);
+  await expect(ligneRouge(page)).toHaveCount(0);
+  await expect(encart(page)).toContainText(TEXTES.erreurFichierModifie('main.py'));
+  await expect(bouton(page, TEXTES.erreurRelancer)).toBeVisible();
+});
+
 test('detailed syntax explanation uses the executed revision even after editing the file', async ({
   page,
 }) => {

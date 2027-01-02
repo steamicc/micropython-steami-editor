@@ -156,6 +156,94 @@ test('recalerLigne: exact, shifted after insertion, modified, and disambiguated 
     etat: 'ambigue',
     ligne: null,
   });
+
+  // Deleting a unique statement from one block and adding the same text in another
+  // block must NOT realign onto the new block, even when following lines match.
+  const avantDeplacement = 'if mesure_disponible:\n    print(mesure)\nif debug:\n    pass\n';
+  const apresDeplacement = 'if mesure_disponible:\n    pass\nif debug:\n    print(mesure)\n';
+  assert.deepEqual(recalerLigne(avantDeplacement, apresDeplacement, 2), {
+    etat: 'ambigue',
+    ligne: null,
+  });
+
+  const memeSuite =
+    'if mesure_disponible:\n    print(mesure)\n    ecran.show()\nif debug:\n    ecran.show()\n';
+  const deplaceMemeSuite =
+    'if mesure_disponible:\n    ecran.show()\nif debug:\n    print(mesure)\n    ecran.show()\n';
+  assert.deepEqual(recalerLigne(memeSuite, deplaceMemeSuite, 2), {
+    etat: 'ambigue',
+    ligne: null,
+  });
+
+  // Same immediate header in two different outer functions: outer block mismatch rejects it.
+  const imbriqueAvant =
+    'def f():\n    if ok:\n        print(mesure)\ndef g():\n    if ok:\n        pass\n';
+  const imbriqueApres =
+    'def f():\n    if ok:\n        pass\ndef g():\n    if ok:\n        print(mesure)\n';
+  assert.deepEqual(recalerLigne(imbriqueAvant, imbriqueApres, 3), {
+    etat: 'ambigue',
+    ligne: null,
+  });
+
+  // Adding a comment inside the same block still shifts reliably.
+  assert.deepEqual(
+    recalerLigne(
+      avantDeplacement,
+      'if mesure_disponible:\n    # verification\n    print(mesure)\nif debug:\n    pass\n',
+      2,
+    ),
+    { etat: 'decalee', ligne: 3 },
+  );
+
+  // Multiline block headers sharing the same closing line "):" must NOT be confused.
+  const multiligneAvant =
+    'if (\n    capteur_actif\n):\n    print(mesure)\nif (\n    debug\n):\n    pass\n';
+  const multiligneApres =
+    'if (\n    capteur_actif\n):\n    pass\nif (\n    debug\n):\n    print(mesure)\n';
+  assert.deepEqual(recalerLigne(multiligneAvant, multiligneApres, 4), {
+    etat: 'ambigue',
+    ligne: null,
+  });
+
+  // Shifting a multiline block header with a comment above still realigns reliably.
+  assert.deepEqual(recalerLigne(multiligneAvant, `# entete\n${multiligneAvant}`, 4), {
+    etat: 'decalee',
+    ligne: 5,
+  });
+
+  // Moving a statement from the `if` branch to the `else` branch must NOT realign.
+  assert.deepEqual(
+    recalerLigne(
+      'if ok:\n    print(mesure)\nelse:\n    pass\n',
+      'if ok:\n    pass\nelse:\n    print(mesure)\n',
+      2,
+    ),
+    { etat: 'ambigue', ligne: null },
+  );
+
+  // Broken enclosing header (indeterminate block): refuse to guess.
+  assert.deepEqual(
+    recalerLigne(multiligneAvant, 'if (\n    capteur_actif\n    print(mesure)\n', 4),
+    { etat: 'ambigue', ligne: null },
+  );
+
+  // Whitespace inside Python string literals must be preserved in block headers.
+  assert.deepEqual(
+    recalerLigne(
+      'if etat == "a  b":\n    print(mesure)\nif etat == "a b":\n    pass\n',
+      'if etat == "a  b":\n    pass\nif etat == "a b":\n    print(mesure)\n',
+      2,
+    ),
+    { etat: 'ambigue', ligne: null },
+  );
+  assert.deepEqual(
+    recalerLigne(
+      'if etat == f"a  {x}":\n    print(mesure)\nif etat == f"a {x}":\n    pass\n',
+      'if etat == f"a  {x}":\n    pass\nif etat == f"a {x}":\n    print(mesure)\n',
+      2,
+    ),
+    { etat: 'ambigue', ligne: null },
+  );
 });
 
 test('recalerLien: aligns a refined syntax line from the executed snapshot onto the edited file', async () => {

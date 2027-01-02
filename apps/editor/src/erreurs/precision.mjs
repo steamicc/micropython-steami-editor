@@ -9,30 +9,159 @@
 //   verification/controle.mjs.
 // vuDeLErreur(explication, vus) -> the one of vus, { id, fichiers } or nothing, that has the file
 //   of the error, or null.
+import { pythonLanguage } from '@codemirror/lang-python';
 import { aideDe, messageDe } from '../verification/message.mjs';
 
 const DE_SYNTAXE = ['SyntaxError', 'IndentationError'];
 const DEBUT = Symbol('debut');
 const FIN = Symbol('fin');
+const COMPOSES = new Set([
+  'IfStatement',
+  'ForStatement',
+  'WhileStatement',
+  'WithStatement',
+  'TryStatement',
+  'FunctionDefinition',
+  'ClassDefinition',
+  'MatchStatement',
+  'MatchClause',
+]);
+const CORPS = new Set(['Body', 'MatchBody']);
+const LITTERAUX = new Set(['String', 'FormatString']);
 
 const fichierDe = ({ fichier }, fichiers) => fichiers.find(({ nom }) => nom === fichier);
-const lignesDe = (texte) => texte.replace(/\r\n?/g, '\n').split('\n');
+const normaliser = (texte) => texte.replace(/\r\n?/g, '\n');
 const estReel = (valeur) => typeof valeur === 'string' && valeur.trim() !== '';
+const estIgnorable = (ligne) => {
+  const t = ligne.trim();
+  return t === '' || t.startsWith('#');
+};
 
-function voisinNonVide(lignes, index, pas) {
+function indentation(ligne) {
+  let n = 0;
+  for (const c of ligne) {
+    if (c === ' ') n += 1;
+    else if (c === '\t') n += 4;
+    else break;
+  }
+  return n;
+}
+
+function debutCodeLigne(lignes, numero) {
+  let offset = 0;
+  for (let i = 0; i < numero - 1; i += 1) offset += lignes[i].length + 1;
+  const ligne = lignes[numero - 1];
+  return offset + ligne.match(/^[ \t]*/)[0].length;
+}
+
+function aErreurDans(arbre, de, a) {
+  let erreur = false;
+  arbre.iterate({
+    from: de,
+    to: a,
+    enter(n) {
+      if (n.type.isError && n.from < a && n.to > de) {
+        erreur = true;
+        return false;
+      }
+      if (n.type.isError && n.from === n.to && n.from >= de && n.from <= a) {
+        erreur = true;
+        return false;
+      }
+      return undefined;
+    },
+  });
+  return erreur;
+}
+
+// Extracts a normalized header for a Lezer Body/MatchBody node, skipping comments
+// and normalizing whitespace only outside string literals.
+// Returns null if the header contains a syntax error or cannot be determined.
+function enteteBloc(texte, arbre, noeudBloc) {
+  const parent = noeudBloc.parent;
+  if (!parent || texte[noeudBloc.from] !== ':') return null;
+  let debut = parent.from;
+  let prev = noeudBloc.prevSibling;
+  while (prev && !CORPS.has(prev.name)) prev = prev.prevSibling;
+  if (prev) debut = prev.to;
+  const fin = noeudBloc.from;
+  if (fin <= debut || aErreurDans(arbre, debut, fin)) return null;
+  const zones = [];
+  arbre.iterate({
+    from: debut,
+    to: fin,
+    enter(n) {
+      if (n.name === 'Comment' || LITTERAUX.has(n.name)) {
+        zones.push({
+          de: Math.max(n.from, debut),
+          a: Math.min(n.to, fin),
+          litteral: LITTERAUX.has(n.name),
+        });
+        return false;
+      }
+      return undefined;
+    },
+  });
+  let entete = '';
+  const ajouterSyntaxe = (morceau) => {
+    const normalise = morceau.replace(/\s+/g, ' ');
+    if (!normalise) return;
+    if (entete.endsWith(' ') && normalise.startsWith(' ')) entete += normalise.slice(1);
+    else entete += normalise;
+  };
+  let curseur = debut;
+  for (const { de, a, litteral } of zones) {
+    if (de > curseur) ajouterSyntaxe(texte.slice(curseur, de));
+    if (litteral) entete += texte.slice(de, a);
+    else if (entete && !entete.endsWith(' ')) entete += ' ';
+    curseur = Math.max(curseur, a);
+  }
+  if (curseur < fin) ajouterSyntaxe(texte.slice(curseur, fin));
+  entete = entete.trim();
+  if (!entete) return null;
+  return `${parent.name}:${entete}`;
+}
+
+// Enclosing Python block headers from innermost to outermost, computed from the
+// Lezer Python syntax tree. Returns null when the enclosing block is indeterminate.
+function chaineBlocs(texte, lignes, arbre, numero) {
+  const pos = debutCodeLigne(lignes, numero);
+  const indent = indentation(lignes[numero - 1]);
+  const chaine = [];
+  const parentsAvecCorps = new Set();
+  for (let noeud = arbre.resolveInner(pos, 1); noeud; noeud = noeud.parent) {
+    if (noeud.type.isError && noeud.from <= pos && pos <= noeud.to) return null;
+    if (CORPS.has(noeud.name) && noeud.from < pos) {
+      const entete = enteteBloc(texte, arbre, noeud);
+      if (!entete) return null;
+      chaine.push(entete);
+      if (noeud.parent) parentsAvecCorps.add(noeud.parent.from);
+    } else if (COMPOSES.has(noeud.name) && !parentsAvecCorps.has(noeud.from)) {
+      if (aErreurDans(arbre, noeud.from, Math.min(noeud.to, pos))) return null;
+    }
+  }
+  if (indent > 0 && chaine.length === 0 && aErreurDans(arbre, 0, pos)) return null;
+  return chaine;
+}
+
+const blocsEgaux = (a, b) =>
+  a !== null && b !== null && a.length === b.length && a.every((ligne, i) => ligne === b[i]);
+
+function voisinCode(lignes, index, pas) {
   for (let i = index + pas; i >= 0 && i < lignes.length; i += pas) {
-    if (lignes[i].trim() !== '') return lignes[i];
+    if (!estIgnorable(lignes[i])) return lignes[i];
   }
   return pas < 0 ? DEBUT : FIN;
 }
 
-function contexteDe(lignes, numero) {
+function contexteDe(texte, lignes, arbre, numero) {
   const i = numero - 1;
   return {
     avant: i > 0 ? lignes[i - 1] : DEBUT,
     apres: i + 1 < lignes.length ? lignes[i + 1] : FIN,
-    avantNonVide: voisinNonVide(lignes, i, -1),
-    apresNonVide: voisinNonVide(lignes, i, 1),
+    avantCode: voisinCode(lignes, i, -1),
+    apresCode: voisinCode(lignes, i, 1),
+    blocs: chaineBlocs(texte, lignes, arbre, numero),
   };
 }
 
@@ -40,15 +169,15 @@ function scoreContexte(ref, cand) {
   let score = 0;
   if (estReel(ref.avant) && cand.avant === ref.avant) score += 2;
   if (estReel(ref.apres) && cand.apres === ref.apres) score += 2;
-  if (estReel(ref.avantNonVide) && cand.avantNonVide === ref.avantNonVide) score += 1;
-  if (estReel(ref.apresNonVide) && cand.apresNonVide === ref.apresNonVide) score += 1;
+  if (estReel(ref.avantCode) && cand.avantCode === ref.avantCode) score += 1;
+  if (estReel(ref.apresCode) && cand.apresCode === ref.apresCode) score += 1;
   return score;
 }
 
 function contexteComplet(ref, cand) {
-  const avantOk = !estReel(ref.avantNonVide) || cand.avantNonVide === ref.avantNonVide;
-  const apresOk = !estReel(ref.apresNonVide) || cand.apresNonVide === ref.apresNonVide;
-  return avantOk && apresOk && (estReel(ref.avantNonVide) || estReel(ref.apresNonVide));
+  const avantOk = !estReel(ref.avantCode) || cand.avantCode === ref.avantCode;
+  const apresOk = !estReel(ref.apresCode) || cand.apresCode === ref.apresCode;
+  return avantOk && apresOk && (estReel(ref.avantCode) || estReel(ref.apresCode));
 }
 
 // Realigns a 1-based line number from the executed revision of a file onto its
@@ -58,14 +187,16 @@ export function recalerLigne(sourceExecutee, sourceActuelle, ligne) {
   if (typeof sourceActuelle !== 'string' || !Number.isInteger(ligne) || ligne < 1) {
     return { etat: 'introuvable', ligne: null };
   }
-  const act = lignesDe(sourceActuelle);
+  const actTexte = normaliser(sourceActuelle);
+  const act = actTexte.split('\n');
   if (typeof sourceExecutee !== 'string') {
     return ligne <= act.length ? { etat: 'exacte', ligne } : { etat: 'introuvable', ligne: null };
   }
   if (sourceExecutee === sourceActuelle) {
     return { etat: 'exacte', ligne };
   }
-  const exec = lignesDe(sourceExecutee);
+  const execTexte = normaliser(sourceExecutee);
+  const exec = execTexte.split('\n');
   if (ligne > exec.length) {
     return { etat: 'introuvable', ligne: null };
   }
@@ -78,16 +209,30 @@ export function recalerLigne(sourceExecutee, sourceActuelle, ligne) {
   if (!candidats.length) {
     return { etat: 'modifiee', ligne: null };
   }
-  if (cible.trim() !== '' && occurrencesExec === 1 && candidats.length === 1) {
+  const arbreExec = pythonLanguage.parser.parse(execTexte);
+  const arbreAct = pythonLanguage.parser.parse(actTexte);
+  const ref = contexteDe(execTexte, exec, arbreExec, ligne);
+  if (ref.blocs === null) {
+    return { etat: 'ambigue', ligne: null };
+  }
+  // Single-statement file shifted only by comments or blank lines.
+  if (
+    cible.trim() !== '' &&
+    occurrencesExec === 1 &&
+    candidats.length === 1 &&
+    !estReel(ref.avantCode) &&
+    !estReel(ref.apresCode) &&
+    act.every((l, i) => i === candidats[0] - 1 || estIgnorable(l))
+  ) {
     const k = candidats[0];
     return { etat: k === ligne ? 'exacte' : 'decalee', ligne: k };
   }
-  const ref = contexteDe(exec, ligne);
   const supprimee = candidats.length < occurrencesExec;
   let meilleur = 0;
   let retenus = [];
   for (const k of candidats) {
-    const cand = contexteDe(act, k);
+    const cand = contexteDe(actTexte, act, arbreAct, k);
+    if (!blocsEgaux(ref.blocs, cand.blocs)) continue;
     if (supprimee && !contexteComplet(ref, cand)) continue;
     const score = scoreContexte(ref, cand);
     if (score > meilleur) {
