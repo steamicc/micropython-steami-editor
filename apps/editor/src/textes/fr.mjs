@@ -618,6 +618,7 @@ export const TEXTES = {
   afficherFichiers: 'Afficher les fichiers',
   afficherExemples: 'Afficher les exemples',
   afficherCarte: 'Afficher la carte',
+  afficherSimulateur: 'Afficher le simulateur',
   ongletFichiers: 'Fichiers',
   ongletExemples: 'Exemples',
   ongletReference: 'Référence',

@@ -88,19 +88,48 @@ export function choisirBas(etat, onglet) {
   return tient && etat.rouvrir ? { ...suivant, rouvrir: false } : suivant;
 }
 
-// For an error to read there.
+const ouvrirBas = (etat) =>
+  etat.prefs.bas ? etat : { ...etat, prefs: { ...etat.prefs, bas: true } };
+
+const montrerDroite = (etat) => {
+  const reduit = agrandir(etat, false);
+  return reduit.prefs.droite ? reduit : { ...reduit, prefs: { ...reduit.prefs, droite: true } };
+};
+
+// For an error to read there, or input() when the bottom panel is closed.
 export function montrerConsole(etat) {
   const rouvrir = etat.rouvrir || simulateurEnBas(etat);
-  const suivant = mettreEnBas(etat, 'console');
+  const suivant = ouvrirBas(mettreEnBas(etat, 'console'));
   return rouvrir === etat.rouvrir ? suivant : { ...suivant, rouvrir };
 }
 
-// A run starts. cible: 'simulateur' or 'carte' (simulateur/cible.mjs). At the bottom of a
-// narrow window, the simulator shows for its own run, and leaves its place to the output
-// of the board.
+// A program waits for input(): open the bottom panel on the console if it was hidden,
+// without tearing away an already visible tab (such as the simulator on a narrow window).
+export function montrerEntree(etat) {
+  return etat.prefs.bas ? etat : montrerConsole(etat);
+}
+
+// A run starts. cible: 'simulateur' or 'carte' (simulateur/cible.mjs). Reveal the panel
+// that shows its output when hidden, without stealing focus or replacing another tab the
+// student chose (Curves, Analyser, Modules).
 export function lancer(etat, cible) {
-  if (cible === 'carte') return simulateurEnBas(etat) ? montrerConsole(etat) : etat;
-  return etat.rouvrir && !etat.libres.droite ? mettreEnBas(etat, SIMULATEUR) : etat;
+  if (cible === 'carte') return simulateurEnBas(etat) ? montrerConsole(etat) : ouvrirBas(etat);
+  if (etat.libres.droite) return montrerDroite(etat);
+  return ouvrirBas(etat.rouvrir ? mettreEnBas(etat, SIMULATEUR) : etat);
+}
+
+// Explicit target choice in ChoixCible. Picking the simulator reveals its panel if hidden;
+// picking the board leaves the right simulator panel as it is on a wide window and leaves
+// the simulator tab for the console on a narrow one.
+export function choisirCible(etat, cible) {
+  if (cible === 'carte') {
+    if (!simulateurEnBas(etat)) return etat;
+    const suivant = mettreEnBas(etat, 'console');
+    return suivant.rouvrir ? suivant : { ...suivant, rouvrir: true };
+  }
+  if (etat.libres.droite) return montrerDroite(etat);
+  const montrerSimu = !etat.prefs.bas || ongletBasVu(etat) === 'console' || etat.rouvrir;
+  return ouvrirBas(montrerSimu ? mettreEnBas(etat, SIMULATEUR) : etat);
 }
 
 export const choisirGauche = (etat, onglet) =>

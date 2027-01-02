@@ -88,32 +88,92 @@ test('the tab of the simulator comes back with the narrow window', () => {
   assert.equal(regles.vueDe(regles.changerLibres(large, MOYEN)).ongletBas, 'simulateur');
 });
 
-test('a run in the simulator shows its tab, unless the student chose another one', () => {
+test('a run in the simulator shows its panel, unless another bottom tab was chosen', () => {
   const depart = creer(MOYEN);
   assert.equal(regles.vueDe(regles.lancer(depart, 'simulateur')).ongletBas, 'simulateur');
   const choisi = regles.choisirBas(depart, 'courbes');
   assert.equal(regles.vueDe(regles.lancer(choisi, 'simulateur')).ongletBas, 'courbes');
-  // Beside the code, it shows or not as the student decided.
+  // Hidden at the bottom on a narrow window: reopens without overriding a chosen tab.
+  const basCache = creer(MOYEN, { bas: false });
+  const rouvert = regles.lancer(basCache, 'simulateur');
+  assert.equal(regles.vueDe(rouvert).visibles.bas, true);
+  assert.equal(regles.vueDe(rouvert).ongletBas, 'simulateur');
+  assert.equal(rouvert.focus, null);
+  const courbesCache = regles.basculer(choisi, 'bas');
+  const courbesRouvert = regles.lancer(courbesCache, 'simulateur');
+  assert.equal(regles.vueDe(courbesRouvert).visibles.bas, true);
+  assert.equal(regles.vueDe(courbesRouvert).ongletBas, 'courbes');
+  // Beside the code, a hidden or covered simulator panel reopens without stealing focus.
   const large = creer(LARGE, { droite: false });
-  assert.equal(regles.lancer(large, 'simulateur'), large);
+  const montre = regles.lancer(large, 'simulateur');
+  assert.equal(regles.vueDe(montre).visibles.droite, true);
+  assert.equal(montre.prefs.droite, true);
+  assert.equal(montre.focus, null);
+  const agrandi = regles.agrandir(creer(LARGE), true);
+  const reduit = regles.lancer(agrandi, 'simulateur');
+  assert.equal(regles.vueDe(reduit).agrandi, false);
+  assert.equal(regles.vueDe(reduit).visibles.droite, true);
+  // Already visible: unchanged.
+  const deja = creer(LARGE);
+  assert.equal(regles.lancer(deja, 'simulateur'), deja);
 });
 
-test('an error takes the place of the simulator until the next run', () => {
+test('an error reveals the console even if the bottom panel was hidden', () => {
   const depart = regles.choisirBas(creer(MOYEN), 'simulateur');
   const erreur = regles.montrerConsole(depart);
   assert.equal(regles.vueDe(erreur).ongletBas, 'console');
   assert.equal(regles.vueDe(regles.lancer(erreur, 'simulateur')).ongletBas, 'simulateur');
   const courbes = regles.montrerConsole(creer(LARGE, { ongletBas: 'courbes' }));
   assert.equal(regles.vueDe(courbes).ongletBas, 'console');
+  const cache = regles.montrerConsole(creer(LARGE, { bas: false, ongletBas: 'courbes' }));
+  assert.equal(regles.vueDe(cache).visibles.bas, true);
+  assert.equal(regles.vueDe(cache).ongletBas, 'console');
+  assert.equal(cache.focus, null);
 });
 
-test('a run on the board shows the console in place of the simulated board', () => {
+test('input() opens a hidden bottom panel on the console without tearing away an open tab', () => {
+  const cache = creer(LARGE, { bas: false, ongletBas: 'courbes' });
+  const ouvert = regles.montrerEntree(cache);
+  assert.equal(regles.vueDe(ouvert).visibles.bas, true);
+  assert.equal(regles.vueDe(ouvert).ongletBas, 'console');
+  assert.equal(ouvert.focus, null);
+  const simuOuvert = regles.choisirBas(creer(MOYEN), 'simulateur');
+  assert.equal(regles.montrerEntree(simuOuvert), simuOuvert);
+});
+
+test('a run on the board shows the console in place of the simulated board and reopens if hidden', () => {
   const depart = regles.choisirBas(creer(MOYEN), 'simulateur');
   const lance = regles.lancer(depart, 'carte');
   assert.equal(regles.vueDe(lance).ongletBas, 'console');
   assert.equal(regles.vueDe(regles.lancer(lance, 'simulateur')).ongletBas, 'simulateur');
   const courbes = creer(MOYEN, { ongletBas: 'courbes' });
   assert.equal(regles.lancer(courbes, 'carte'), courbes);
+  const cache = creer(LARGE, { bas: false, droite: true });
+  const rouvert = regles.lancer(cache, 'carte');
+  assert.equal(regles.vueDe(rouvert).visibles.bas, true);
+  assert.equal(regles.vueDe(rouvert).visibles.droite, true);
+  assert.equal(rouvert.focus, null);
+});
+
+test('choosing a target reveals the simulator when asked, and keeps the right panel on board', () => {
+  const largeCache = creer(LARGE, { droite: false });
+  const versSimu = regles.choisirCible(largeCache, 'simulateur');
+  assert.equal(regles.vueDe(versSimu).visibles.droite, true);
+  assert.equal(versSimu.focus, null);
+  // Picking the board on a wide window keeps the right simulator panel open.
+  const largeOuvert = creer(LARGE, { droite: true });
+  assert.equal(regles.choisirCible(largeOuvert, 'carte'), largeOuvert);
+  // Narrow window: picking simulator reveals bottom panel on simulator; picking board switches
+  // away from simulator to console without overriding Curves or Analyser.
+  const moyenCache = creer(MOYEN, { bas: false, ongletBas: 'console' });
+  const moyenSimu = regles.choisirCible(moyenCache, 'simulateur');
+  assert.equal(regles.vueDe(moyenSimu).visibles.bas, true);
+  assert.equal(regles.vueDe(moyenSimu).ongletBas, 'simulateur');
+  const moyenCarte = regles.choisirCible(moyenSimu, 'carte');
+  assert.equal(regles.vueDe(moyenCarte).ongletBas, 'console');
+  const moyenCourbes = regles.choisirBas(creer(MOYEN), 'courbes');
+  assert.equal(regles.choisirCible(moyenCourbes, 'carte'), moyenCourbes);
+  assert.equal(regles.choisirCible(moyenCourbes, 'simulateur'), moyenCourbes);
 });
 
 test('a panel over the code is forgotten for good once it has its room', () => {

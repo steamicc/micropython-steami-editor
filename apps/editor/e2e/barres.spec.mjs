@@ -827,3 +827,36 @@ test('1280 px: separators grab from ±10 px with a fine pointer without blocking
   await courbes.click({ position: { x: boxCourbes.width / 2, y: boxCourbes.height / 2 } });
   await expect(courbes).toHaveAttribute('aria-selected', 'true');
 });
+
+test('1280 px: hidden simulator and bottom panels reopen when an action needs them', async ({
+  page,
+}) => {
+  await installerFausseCarte(page);
+  await ouvrir(page, 1280, { prefs: { droite: false, bas: false } });
+  const droite = page.locator('#droite');
+  const bas = page.locator('#bas');
+  await expect(droite).toHaveCount(0);
+  await expect(bas).toHaveCount(0);
+
+  // Choosing Simulator reveals the right panel.
+  await bouton(page, TEXTES.cibles.simulateur.nom).click();
+  await expect(droite).toBeVisible();
+  // Switching to Carte leaves the right panel open on a wide screen.
+  await choisirCarte(page);
+  await expect(droite).toBeVisible();
+  // Essayer on Carte reopens the hidden bottom panel on the console.
+  await remplir(page, 'print("ok")');
+  await bouton(page, TEXTES.essayer).click();
+  await expect(bas).toBeVisible();
+  await expect(onglet(page, TEXTES.ongletConsole)).toHaveAttribute('aria-selected', 'true');
+  await expect(droite).toBeVisible();
+});
+
+test('800 px: hidden bottom panel reopens on Simulator when chosen', async ({ page }) => {
+  await ouvrir(page, 800, { prefs: { bas: false, ongletBas: 'console' } });
+  const bas = page.locator('#bas');
+  await expect(bas).toHaveCount(0);
+  await bouton(page, TEXTES.cibles.simulateur.nom).click();
+  await expect(bas).toBeVisible();
+  await expect(onglet(page, TEXTES.ongletSimulateur)).toHaveAttribute('aria-selected', 'true');
+});
