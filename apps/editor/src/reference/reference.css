@@ -354,11 +354,11 @@
   .reference summary,
   .reference-lieu,
   #bulles-code .aide-lien {
-    min-height: 36px;
+    min-height: var(--cible);
   }
 
   .reference summary {
-    line-height: 36px;
+    line-height: var(--cible);
   }
 }
 

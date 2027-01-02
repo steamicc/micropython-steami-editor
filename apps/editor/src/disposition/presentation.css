@@ -80,6 +80,8 @@
   }
 
   [data-presentation] .bouton-envoyer {
+    min-width: calc(var(--cible) * var(--barre, 1));
+    justify-content: center;
     padding: 0 6px;
   }
 

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 
 // Height of an item, and the padding and gap of the menu, in style.css.
 const ENTREE = 32;
+const ENTREE_TACTILE = 44;
 const MARGES = 14;
 // Kept between the menu and the edge of the window.
 const BORD = 4;
@@ -54,7 +55,8 @@ export function MenuActions({
   function placer() {
     const b = bouton.current.getBoundingClientRect();
     const { style } = menu.current;
-    const entree = 'presentation' in document.documentElement.dataset ? ENTREE * AGRANDI : ENTREE;
+    const base = window.matchMedia('(pointer: coarse)').matches ? ENTREE_TACTILE : ENTREE;
+    const entree = 'presentation' in document.documentElement.dataset ? base * AGRANDI : base;
     const enHaut = window.innerHeight - b.bottom < actions.length * entree + MARGES;
     style.right = `${document.documentElement.clientWidth - b.right}px`;
     style.top = enHaut ? 'auto' : `${b.bottom + 2}px`;

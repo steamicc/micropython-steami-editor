@@ -550,3 +550,26 @@
 .apercu-attente p {
   margin: 0;
 }
+
+@media (pointer: coarse) {
+  .exemples-recherche input,
+  .exemples-filtres select {
+    min-height: var(--cible);
+    height: auto;
+  }
+
+  .exemples-recherche .exemples-case input {
+    min-height: 0;
+    width: 20px;
+    height: 20px;
+  }
+
+  .exemples-recherche .exemples-filtres,
+  .exemples-recherche .exemples-case,
+  .exemples-groupe,
+  .exemples-rubriques .exemples-groupe,
+  .apercu-suite,
+  .apercu-version {
+    min-height: var(--cible);
+  }
+}
