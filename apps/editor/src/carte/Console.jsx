@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { texteConsole } from '@steamicc/board-connection/deroulement';
 import TexteConsole from '@steamicc/docusaurus-steami/texte-console';
@@ -31,7 +31,7 @@ const sensTouche = ({ key, shiftKey, ctrlKey, altKey, metaKey }) => {
 const GESTE_MS = 300;
 const auBas = (el) => el.scrollHeight - el.scrollTop - el.clientHeight <= MARGE_PX;
 
-export function Console({
+export const Console = memo(function Console({
   generation,
   enCours,
   onEffacer,
@@ -141,4 +141,4 @@ export function Console({
       )}
     </div>
   );
-}
+});

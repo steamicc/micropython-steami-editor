@@ -31,6 +31,7 @@ import { lireArchiveCarte } from './carte/sauvegarde.mjs';
 import { URLS, useCarte } from './carte/useCarte.js';
 import { DialoguesFichiers } from './code/DialoguesFichiers.jsx';
 import { Editeur } from './code/Editeur.jsx';
+import { creerLigneCurseur } from './code/ligneCurseur.mjs';
 import { ID_VOLET_CODE, Onglets, idOnglet } from './code/Onglets.jsx';
 import { PanneauFichiers } from './code/PanneauFichiers.jsx';
 import { DUREE_DEFAUT } from '@steamicc/board-connection/courbes-trace';
@@ -78,9 +79,10 @@ const ModulesJacdac = lazy(() =>
 // The messages under the header.
 const SELECTEUR_MESSAGES = '.avis, .alerte, .lecture-seule, .conseil';
 
-// Its own component: a batch of exchanges renders this tab only, not the application.
-function AnalyseurDe({ simulateur, ...proprietes }) {
+// Its own component: a batch of exchanges or a cursor move renders this tab only, not the application.
+function AnalyseurDe({ simulateur, curseurStore, barre, ...proprietes }) {
   const echanges = useSyncExternalStore(simulateur.abonnerEchanges, () => simulateur.echanges);
+  const curseur = useSyncExternalStore(curseurStore.abonner, curseurStore.lire);
   // Read only while they show: their batches draw nothing in the other views.
   const vue = proprietes.cible === 'simulateur' ? proprietes.vue : null;
   const messages = useSyncExternalStore(simulateur.abonnerMessages, () =>
@@ -96,6 +98,7 @@ function AnalyseurDe({ simulateur, ...proprietes }) {
     <Suspense fallback={null}>
       <OngletAnalyseur
         {...proprietes}
+        barre={{ ...barre, curseur }}
         {...{ echanges, messages, jacdac, spi }}
         lancement={simulateur.lancement}
         // The simulator tells a change of its settings to the application, which renders this.
@@ -195,9 +198,10 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   const [vueAnalyseur, setVueAnalyseur] = useState('echanges');
   // The exchange chosen in each of them.
   const [choixAnalyseur] = useState(() => new Map());
-  // The line of the cursor in main.py, and the line that is observed: { projet, cible (where it
-  // is), depart (its number then), ligne (now) }.
-  const [ligneCurseur, setLigneCurseur] = useState(1);
+  // The line of the cursor in main.py (external store so moving the cursor does
+  // not re-render VueEditeur), and the line that is observed: { projet, cible
+  // (where it is), depart (its number then), ligne (now) }.
+  const [curseurStore] = useState(() => creerLigneCurseur(1));
   const [observee, setObservee] = useState(null);
   // The last step by step asked for: { projet, source (main.py then), change (it has changed
   // since), clos (its end is not to be shown any more) }.
@@ -1065,7 +1069,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                       onVoirReference={voirReference}
                       echelle={presentation.actif ? presentation.echelle : 1}
                       observee={marquee}
-                      surLigne={setLigneCurseur}
+                      surLigne={curseurStore.definir}
                       surObserveeDeplacee={(ligne) => setObservee((o) => ligne && { ...o, ligne })}
                       prochaine={prochaine}
                     />
@@ -1118,6 +1122,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
               analyseur={
                 <AnalyseurDe
                   simulateur={simulateur}
+                  curseurStore={curseurStore}
                   marche={
                     (!simulateur.lancement || simulateur.probleme) && !simulateur.arretPossible
                       ? 'avant'
@@ -1139,7 +1144,6 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                   }
                   barre={{
                     fichiers: projet?.fichiers ?? [],
-                    curseur: ligneCurseur,
                     surPrincipal: nomActif === FICHIER_PRINCIPAL,
                     apercu: Boolean(apercu),
                     marquee,
