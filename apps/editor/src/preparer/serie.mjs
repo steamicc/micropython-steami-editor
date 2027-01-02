@@ -15,7 +15,6 @@
 // plugged in carteBranchee, or a reload) becomes 'inachevee' at its step.
 // Plugging it back resumes the same line (also after 'echec' or
 // 'a-mettre-de-cote', as a retry); a 'prete' one is left untouched.
-import { creerVerrou } from '../projet/verrou.mjs';
 import { creerVerrouProjet } from '../projet/verrouWeb.mjs';
 
 export const CLE_SERIE = 'steami-preparer-serie-v1';
@@ -270,7 +269,9 @@ export function creerSerie(stockage, { lectureSeule = false, surEcriture = () =>
 
 // Coordinates a series across tabs: at most one tab holds the exclusive lock and
 // can mutate the series (or mark an orphaned board unfinished); any other tab
-// stays read-only and follows updates live until promoted.
+// stays read-only and follows updates live until promoted. Without Web Locks,
+// exclusivity across tabs cannot be established (silence is indeterminate), so
+// the series stays read-only rather than risking concurrent writes.
 export function coordonnerSerie({
   stockage,
   locks = globalThis.navigator?.locks,
@@ -292,6 +293,7 @@ export function coordonnerSerie({
   }
 
   let verrou;
+  let exclusiviteInconnue = !fabriqueVerrou && !locks;
   const surChangement = (seule) => {
     if (ferme) return;
     if (seule) serie.passerEnLectureSeule();
@@ -305,40 +307,35 @@ export function coordonnerSerie({
       projetId: ID_VERROU_SERIE,
       locks,
       surPromotion: () => surChangement(false),
-    });
-  } else {
-    let resoudre;
-    const initial = new Promise((resolve) => {
-      resoudre = resolve;
-    });
-    let premier = true;
-    const v = creerVerrou({
-      projetId: ID_VERROU_SERIE,
-      CanalImpl,
-      surChangement(seule) {
-        if (premier) {
-          premier = false;
-          resoudre(seule);
-          return;
-        }
-        surChangement(seule);
+      lectureSeuleSiEchec: true,
+      surEchec: () => {
+        exclusiviteInconnue = true;
       },
     });
-    verrou = { initial, fermer: () => v.fermer() };
+  } else {
+    // Without Web Locks, absence of a reply from another tab is indeterminate:
+    // keep the series read-only rather than assuming exclusivity after a timeout.
+    verrou = { initial: Promise.resolve(true), fermer() {} };
   }
 
   const pret = verrou.initial.then((seule) => {
     if (ferme) return seule;
     if (!seule) serie.prendreLaMain();
-    else serie.relire();
+    else if (serie.lectureSeule) serie.relire();
     return seule;
   });
 
   return {
     serie,
     pret,
+    get exclusiviteInconnue() {
+      return exclusiviteInconnue;
+    },
     async fermer() {
       ferme = true;
+      // Revoke write access before releasing the lock so a late response from
+      // this controller cannot overwrite changes persisted by the next holder.
+      serie.passerEnLectureSeule();
       canal?.close();
       canal = null;
       await verrou.fermer();

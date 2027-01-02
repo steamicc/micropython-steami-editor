@@ -12,7 +12,13 @@ export const PREFIXE_VERROU = 'steami-editeur:projet:';
 // lock, `surPromotion()` is awaited (it reloads the project), then the tab edits.
 // `fermer()` frees the lock (or drops the queued request) and resolves once the
 // lock is really free.
-export function creerVerrouProjet({ projetId, locks, surPromotion }) {
+export function creerVerrouProjet({
+  projetId,
+  locks,
+  surPromotion,
+  lectureSeuleSiEchec = false,
+  surEchec = null,
+}) {
   const nom = PREFIXE_VERROU + projetId;
   const abandon = new AbortController();
   let liberer;
@@ -23,28 +29,39 @@ export function creerVerrouProjet({ projetId, locks, surPromotion }) {
   const fins = [];
 
   const initial = new Promise((resolve) => {
-    const premiere = locks
-      .request(nom, { mode: 'exclusive', ifAvailable: true }, async (verrou) => {
-        if (verrou) {
-          resolve(false);
-          await tenu;
-          return;
-        }
-        resolve(true);
-        const attente = locks
-          .request(nom, { mode: 'exclusive', signal: abandon.signal }, async () => {
-            if (ferme) return;
-            await surPromotion();
+    let premiere;
+    try {
+      premiere = locks
+        .request(nom, { mode: 'exclusive', ifAvailable: true }, async (verrou) => {
+          if (verrou) {
+            resolve(false);
             await tenu;
-          })
-          .catch((e) => {
-            if (e?.name !== 'AbortError') throw e;
-          });
-        fins.push(attente);
-        await attente;
-      })
-      // The API itself failed: do not block the editor, edit.
-      .catch(() => resolve(false));
+            return;
+          }
+          resolve(true);
+          const attente = locks
+            .request(nom, { mode: 'exclusive', signal: abandon.signal }, async () => {
+              if (ferme) return;
+              await surPromotion();
+              await tenu;
+            })
+            .catch((e) => {
+              if (e?.name !== 'AbortError') surEchec?.(e);
+            });
+          fins.push(attente);
+          await attente;
+        })
+        // The API itself failed: editor falls back to editing by default, while
+        // callers requiring strict exclusivity (board series) stay read-only.
+        .catch((e) => {
+          surEchec?.(e);
+          resolve(lectureSeuleSiEchec);
+        });
+    } catch (e) {
+      surEchec?.(e);
+      resolve(lectureSeuleSiEchec);
+      return;
+    }
     fins.push(premiere);
   });
 
