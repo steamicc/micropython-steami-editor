@@ -48,6 +48,10 @@ function typesDeLaCarte(api) {
   for (const [nom, module] of Object.entries(api.modules)) {
     if (module.source === 'lib') types[cheminDe(nom)] = moduleDe(api, nom, module);
   }
+  // FizziQ replaces the driver's logger. The API lists public names only, and the stub's
+  // __getattr__ covers reads, so declare this writable module attribute explicitly.
+  const jacdac = cheminDe('jacdac');
+  if (types[jacdac]) types[jacdac] += '_say: Any\n';
   return types;
 }
 
