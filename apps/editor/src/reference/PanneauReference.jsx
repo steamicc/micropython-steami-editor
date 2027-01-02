@@ -222,8 +222,9 @@ function Fiche({ donnees, fiche, enRecherche, vise, onVise, onRetour, raison, on
       {fiche.page && (
         <p className="reference-lien">
           {TEXTES.exempleLien}{' '}
-          <a href={fiche.page} target="_blank" rel="noopener">
+          <a href={fiche.page} target="_blank" rel="noopener noreferrer">
             {fiche.titrePage}
+            <span className="sr-seul"> {TEXTES.nouvelOnglet}</span>
           </a>
           {TEXTES.exempleSite(TEXTES.referenceSite)}
         </p>

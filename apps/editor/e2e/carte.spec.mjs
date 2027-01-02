@@ -62,7 +62,7 @@ test.describe('without WebUSB', () => {
     await page.reload();
     await expect(page.locator('.cm-content')).toHaveText(programme);
 
-    const projet = page.getByRole('navigation', { name: TEXTES.projetActions });
+    const projet = page.getByRole('group', { name: TEXTES.projetActions });
     const telechargement = page.waitForEvent('download');
     await bouton(projet, TEXTES.enregistrer).click();
     expect(await readFile(await (await telechargement).path(), 'utf8')).toBe(programme);

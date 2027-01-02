@@ -448,7 +448,10 @@ for (const [quoi, faire, retour] of [
     'another project',
     (page) => bouton(page, TEXTES.nouveau).click(),
     async (page) => {
-      await page.getByRole('navigation').getByRole('button', { name: TEXTES.ouvrir }).click();
+      await page
+        .getByRole('group', { name: TEXTES.projetActions })
+        .getByRole('button', { name: TEXTES.ouvrir })
+        .click();
       const projets = page.getByRole('dialog', { name: TEXTES.ouvrirTitre });
       await projets.getByRole('listitem').last().getByRole('button').first().click();
       await expect(page.locator('.cm-content')).toContainText('a = 1');

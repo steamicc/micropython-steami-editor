@@ -76,9 +76,13 @@ test('a card: signatures, more about it, the other functions, the wiki; then bac
   await expect(inserer(page, 'set_window', 'Microphone')).toBeHidden();
   await volet(page).getByText(TEXTES.referenceAutres, { exact: true }).click();
   await expect(inserer(page, 'set_window', 'Microphone')).toBeVisible();
-  const lien = volet(page).getByRole('link', { name: fiche.titrePage });
+  const lien = volet(page).getByRole('link', {
+    name: `${fiche.titrePage} ${TEXTES.nouvelOnglet}`,
+    exact: true,
+  });
   await expect(lien).toHaveAttribute('href', fiche.page);
   await expect(lien).toHaveAttribute('target', '_blank');
+  await expect(lien).toHaveAttribute('rel', 'noopener noreferrer');
   await volet(page).getByRole('button', { name: TEXTES.referenceRetour }).click();
   await expect(ligne).toBeFocused();
   expect(await liste.evaluate((el) => el.scrollTop)).toBe(avant);
