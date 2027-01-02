@@ -84,24 +84,35 @@ const Ruban = ({ mesure }) => (
   </>
 );
 
-const Curseur = ({ mesure }) => (
-  <>
-    <rect x="12" y="39" width="96" height="18" rx="9" fill={SOMBRE} />
-    <rect
-      x="12"
-      y="39"
-      height="18"
-      rx="9"
-      fill={JAUNE_OMBRE}
-      style={{ width: 10 + 0.76 * mesure }}
-    />
-    <g style={{ transform: `translate(${22 + 0.76 * mesure}px, 0)` }}>
-      <rect x="-13" y="29" width="26" height="38" rx="8" fill={JAUNE} />
-      <path d="M4 29h1a8 8 0 0 1 8 8v22a8 8 0 0 1-8 8H4z" fill={JAUNE_OMBRE} />
-      <path d="M-2 40V56" {...trait(BLANC, 3)} />
-    </g>
-  </>
-);
+function Curseur({ mesure }) {
+  const id = useId();
+  return (
+    <>
+      <clipPath id={id}>
+        <rect x="12" y="39" width="96" height="18" rx="9" />
+      </clipPath>
+      <rect x="12" y="39" width="96" height="18" rx="9" fill={SOMBRE} />
+      <g clipPath={`url(#${id})`}>
+        <rect
+          x="12"
+          y="39"
+          width="96"
+          height="18"
+          fill={JAUNE_OMBRE}
+          style={{
+            transform: `scaleX(${(10 + 0.76 * mesure) / 96})`,
+            transformOrigin: '12px 48px',
+          }}
+        />
+      </g>
+      <g style={{ transform: `translate(${22 + 0.76 * mesure}px, 0)` }}>
+        <rect x="-13" y="29" width="26" height="38" rx="8" fill={JAUNE} />
+        <path d="M4 29h1a8 8 0 0 1 8 8v22a8 8 0 0 1-8 8H4z" fill={JAUNE_OMBRE} />
+        <path d="M-2 40V56" {...trait(BLANC, 3)} />
+      </g>
+    </>
+  );
+}
 
 const GRADUATIONS = suite(9, (i) => Math.PI * (1 + i / 8));
 const Rotatif = ({ mesure }) => (

@@ -301,9 +301,7 @@
 /* Les dessins */
 .trace,
 .trace * {
-  transition:
-    transform 0.12s linear,
-    width 0.12s linear;
+  transition: transform 0.12s linear;
 }
 
 .gris {

@@ -46,7 +46,7 @@ import { FICHIER_PRINCIPAL, estPython } from './projet/projet.mjs';
 import { creerAdresse } from './adresse.mjs';
 import { creerChangement } from './projet/changement.mjs';
 import { useProjet } from './projet/useProjet.js';
-import { Preparer, peutQuitterPreparer, usePreparationEnCours } from './preparer/Preparer.jsx';
+import { abonnerPreparation, peutQuitterPreparer, preparationEnCours } from './preparer/course.mjs';
 import { MessageInsertion } from './reference/MessageInsertion.jsx';
 import { PanneauReference } from './reference/PanneauReference.jsx';
 import { useReference } from './reference/useReference.js';
@@ -74,6 +74,9 @@ const OngletAnalyseur = lazy(() =>
 const Courbes = lazy(() => import('./courbes/Courbes.jsx').then((m) => ({ default: m.Courbes })));
 const ModulesJacdac = lazy(() =>
   import('./carte/ModulesJacdac.jsx').then((m) => ({ default: m.ModulesJacdac })),
+);
+const Preparer = lazy(() =>
+  import('./preparer/Preparer.jsx').then((m) => ({ default: m.Preparer })),
 );
 
 // The messages under the header.
@@ -110,7 +113,9 @@ function AnalyseurDe({ simulateur, curseurStore, barre, ...proprietes }) {
 }
 
 export function App() {
-  const [adresse] = useState(() => creerAdresse({ peutQuitterPreparer }));
+  const [adresse] = useState(() =>
+    creerAdresse({ peutQuitterPreparer: () => peutQuitterPreparer(TEXTES.quitterPreparation) }),
+  );
   // « Préparer les cartes » is a view of its own.
   const vue = useSyncExternalStore(adresse.abonner, adresse.vue);
   // The project lives above the views: back from #preparer, the student finds
@@ -125,7 +130,9 @@ export function App() {
   // editor first shows. Above the views too: a choice holds until the next connection.
   const [visee, setVisee] = useState(null);
   return vue === 'preparer' ? (
-    <Preparer />
+    <Suspense fallback={null}>
+      <Preparer />
+    </Suspense>
   ) : (
     <VueEditeur
       adresse={adresse}
@@ -249,7 +256,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   const [ongletReglages, setOngletReglages] = useState(null);
   // A board being prepared (#preparer left during its bilan, confirmed): the
   // board actions of the editor wait for its end.
-  const preparation = usePreparationEnCours();
+  const preparation = useSyncExternalStore(abonnerPreparation, preparationEnCours, () => false);
   const etatCarte = preparation ? { ...liaison.etatCarte, occupee: true } : liaison.etatCarte;
   const avecSimulateur = navigateur === 'absent' && isolation === 'ok';
   const absent = webusb
