@@ -194,6 +194,38 @@ test('recalerLigne: exact, shifted after insertion, modified, and disambiguated 
     ),
     { etat: 'decalee', ligne: 3 },
   );
+
+  // Multiline block headers sharing the same closing line "):" must NOT be confused.
+  const multiligneAvant =
+    'if (\n    capteur_actif\n):\n    print(mesure)\nif (\n    debug\n):\n    pass\n';
+  const multiligneApres =
+    'if (\n    capteur_actif\n):\n    pass\nif (\n    debug\n):\n    print(mesure)\n';
+  assert.deepEqual(recalerLigne(multiligneAvant, multiligneApres, 4), {
+    etat: 'ambigue',
+    ligne: null,
+  });
+
+  // Shifting a multiline block header with a comment above still realigns reliably.
+  assert.deepEqual(recalerLigne(multiligneAvant, `# entete\n${multiligneAvant}`, 4), {
+    etat: 'decalee',
+    ligne: 5,
+  });
+
+  // Moving a statement from the `if` branch to the `else` branch must NOT realign.
+  assert.deepEqual(
+    recalerLigne(
+      'if ok:\n    print(mesure)\nelse:\n    pass\n',
+      'if ok:\n    pass\nelse:\n    print(mesure)\n',
+      2,
+    ),
+    { etat: 'ambigue', ligne: null },
+  );
+
+  // Broken enclosing header (indeterminate block): refuse to guess.
+  assert.deepEqual(
+    recalerLigne(multiligneAvant, 'if (\n    capteur_actif\n    print(mesure)\n', 4),
+    { etat: 'ambigue', ligne: null },
+  );
 });
 
 test('recalerLien: aligns a refined syntax line from the executed snapshot onto the edited file', async () => {
