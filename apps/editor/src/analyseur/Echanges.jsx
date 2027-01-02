@@ -97,14 +97,21 @@ function estDefilee(liste, choisie) {
   return ligne.bottom <= top || ligne.top >= bottom;
 }
 
-// Where the first line in view of a list is: { id, haut }.
+// Where the first line in view of a list is: { id, haut }. Binary search avoids O(N) layout
+// reads on long lists.
 function premiereVue(liste) {
+  const lignes = liste.children;
+  if (!lignes.length) return null;
   const bord = liste.getBoundingClientRect().top;
-  for (const ligne of liste.children) {
-    const { top, bottom } = ligne.getBoundingClientRect();
-    if (bottom > bord) return { id: ligne.id, haut: top - bord };
+  let debut = 0;
+  let fin = lignes.length;
+  while (debut < fin) {
+    const milieu = (debut + fin) >> 1;
+    if (lignes[milieu].getBoundingClientRect().bottom <= bord) debut = milieu + 1;
+    else fin = milieu;
   }
-  return null;
+  const ligne = lignes[debut];
+  return ligne ? { id: ligne.id, haut: ligne.getBoundingClientRect().top - bord } : null;
 }
 
 // Around the list of the lines (liste: its ref). While suit, it follows its end if it was there
@@ -130,7 +137,8 @@ class Suivi extends Component {
   componentDidUpdate(avant, etat, { enBas, vue }) {
     if (vue && !(this.props.suit && enBas)) {
       const liste = this.props.liste.current;
-      const ligne = [...liste.children].find(({ id }) => id === vue.id);
+      const cible = vue.id ? document.getElementById(vue.id) : null;
+      const ligne = cible?.parentElement === liste ? cible : null;
       if (ligne) {
         const { top } = ligne.getBoundingClientRect();
         liste.scrollTop += top - liste.getBoundingClientRect().top - vue.haut;

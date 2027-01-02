@@ -228,6 +228,7 @@ export function CarteSimulee({ simulateur, avecPhoto, actif, loupe = false }) {
           alt=""
           width={PHOTO.largeur}
           height={PHOTO.hauteur}
+          decoding="async"
           draggable={false}
         />
       )}

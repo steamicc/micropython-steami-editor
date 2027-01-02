@@ -1,7 +1,7 @@
 // Les modules Jacdac branchés sur la carte et leurs valeurs en direct, sans rien de Docusaurus : pour
 // toute page React qui connecte la carte (carte.connecter). <TableauJacdac /> y ajoute la connexion
 // et le programme universel.
-import React, { useEffect, useId, useReducer, useState, useSyncExternalStore } from 'react';
+import React, { useId, useState, useSyncExternalStore } from 'react';
 import { ETAT_INITIAL, carte } from '@steamicc/board-connection/carte';
 import Courbe from './Courbe.jsx';
 import Dessin from './Dessin.jsx';
@@ -103,22 +103,49 @@ function Dessins({ modules }) {
 
 const reduireMouvement = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// Le temps passe même quand aucune valeur ne change.
-function useHorloge(enMarche) {
-  const [, avancer] = useReducer((n) => n + 1, 0);
-  useEffect(() => {
-    if (!enMarche) return undefined;
-    const minuterie = setInterval(
-      () => {
-        if (!document.hidden) avancer();
-      },
-      reduireMouvement() ? 1000 : 100,
-    );
-    return () => clearInterval(minuterie);
-  }, [enMarche]);
+// Une seule horloge partagée, écoutée uniquement par les courbes tracées : le temps passe
+// même quand aucune valeur ne change, sans re-rendre toute la liste des modules.
+const horloge = (() => {
+  let tic = 0;
+  let minuterie = null;
+  const abonnes = new Set();
+  const abonner = (fn) => {
+    abonnes.add(fn);
+    if (!minuterie) {
+      minuterie = setInterval(
+        () => {
+          if (document.hidden) return;
+          tic += 1;
+          for (const ecouteur of [...abonnes]) ecouteur();
+        },
+        reduireMouvement() ? 1000 : 200,
+      );
+    }
+    return () => {
+      abonnes.delete(fn);
+      if (!abonnes.size && minuterie) {
+        clearInterval(minuterie);
+        minuterie = null;
+      }
+    };
+  };
+  return { abonner, lire: () => tic };
+})();
+
+const SANS_ABONNEMENT = () => () => {};
+const ZERO = () => 0;
+
+function CourbeEnDirect({ cle, classe, actif }) {
+  useSyncExternalStore(actif ? horloge.abonner : SANS_ABONNEMENT, horloge.lire, ZERO);
+  const points = historique.points(cle);
+  const echelle = echelleDe(
+    classe,
+    points.map(({ v }) => v),
+  );
+  return <Courbe points={points} echelle={echelle} />;
 }
 
-function Rang({ module, service }) {
+function Rang({ module, service, actif }) {
   const cle = cleDe(module, service);
   const { classe, nom, valeur, evenement } = service;
   let trace = null;
@@ -129,7 +156,7 @@ function Rang({ module, service }) {
       classe,
       points.map(({ v }) => v),
     );
-    trace = <Courbe points={points} echelle={echelle} />;
+    trace = <CourbeEnDirect cle={cle} classe={classe} actif={actif === true} />;
   } else if (valeur?.couleurs) {
     trace = (
       <span className={styles.couleurs} aria-hidden="true">
@@ -159,12 +186,11 @@ function Rang({ module, service }) {
 }
 
 function Courbes({ modules, actif }) {
-  useHorloge(actif === true);
   return modules.map((module) => (
     <li key={module.id} className={styles.module}>
       <dl className={styles.rangs}>
         {module.services.map((service) => (
-          <Rang key={service.index} module={module} service={service} />
+          <Rang key={service.index} module={module} service={service} actif={actif} />
         ))}
       </dl>
     </li>

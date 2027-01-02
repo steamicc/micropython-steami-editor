@@ -41,3 +41,11 @@ export function abonnerPreparation(fn) {
     b();
   };
 }
+
+// Leaving #preparer (App.jsx, on a change of the address): never during an
+// installation; otherwise only once confirmed, the board left « inachevée ».
+export function peutQuitterPreparer(confirmation) {
+  if (!course.etat.active) return true;
+  if (course.etat.installation || estOccupee(parcours.etat)) return false;
+  return window.confirm(confirmation);
+}
