@@ -99,16 +99,44 @@ function verrouEnvoi(locks) {
   };
 }
 
+// 29 zero bytes (TAILLE_MIN of the service, version byte 0 = unreadable):
+// used when deleting an unknown-outcome copy after a 404 to atomically claim
+// and immediately tombstone its id on the service so a delayed PUT gets 410.
+const MARQUE_ANNULATION = new Uint8Array(29);
+
 // Deletes the copy online, then forgets it. Rejects with the ErreurService, the
-// copy being kept for another try. When `accepterIntrouvable` is false (a PUT
-// whose outcome is unknown), a 404 does not prove the write will not finish on
-// the service moments later: only 204 or 410 ('supprimee') confirms it.
-export async function supprimerCopie({ copie, client, copies, accepterIntrouvable = true }) {
+// copy being kept for another try. By default, a copy whose PUT outcome is
+// unknown (`issueInconnue`) does not accept 404 as proof of absence: the client
+// claims and tombstones its id on the service (204/410), or keeps tracking it
+// if that fails.
+export async function supprimerCopie({
+  copie,
+  client,
+  copies,
+  accepterIntrouvable = !copie?.issueInconnue,
+}) {
   try {
     await client.supprimer(copie.id, copie.jeton);
   } catch (e) {
-    const confirmee = e.code === 'supprimee' || (accepterIntrouvable && e.code === 'introuvable');
-    if (!confirmee) throw e;
+    if (e.code === 'supprimee') {
+      // Already tombstoned on the service.
+    } else if (e.code === 'introuvable') {
+      if (!accepterIntrouvable) {
+        if (!client.ranger) throw e;
+        try {
+          await client.ranger(copie.id, MARQUE_ANNULATION, await empreinte(copie.jeton));
+        } catch (err) {
+          if (err.code !== 'supprimee') throw err;
+        }
+        try {
+          await client.supprimer(copie.id, copie.jeton);
+        } catch (err) {
+          if (err.code !== 'supprimee') throw err;
+        }
+      }
+    } else {
+      throw e;
+    }
   }
   // Still listed if the browser refuses: the next deletion finds it absent.
   try {
@@ -118,13 +146,7 @@ export async function supprimerCopie({ copie, client, copies, accepterIntrouvabl
   }
 }
 
-async function supprimerToutes({
-  liste,
-  client,
-  copies,
-  enVol = async () => false,
-  confirmerInconnues = false,
-}) {
+async function supprimerToutes({ liste, client, copies, enVol = async () => false }) {
   let restantes = 0;
   for (const [i, copie] of liste.entries()) {
     // While another tab is still uploading a waiting copy for this project,
@@ -135,12 +157,7 @@ async function supprimerToutes({
       continue;
     }
     try {
-      await supprimerCopie({
-        copie,
-        client,
-        copies,
-        accepterIntrouvable: !(confirmerInconnues && copie.issueInconnue),
-      });
+      await supprimerCopie({ copie, client, copies });
     } catch (e) {
       restantes += 1;
       // The next ones would fail the same way, each after its delay.
@@ -172,7 +189,6 @@ export async function supprimerCopiesDuProjet({
     client,
     copies,
     enVol,
-    confirmerInconnues: true,
   });
   if (restantes === 0 && (await enVol(idProjet))) return { restantes: 1 };
   return { restantes };
@@ -249,14 +265,7 @@ export function creerPartage({ client, ouvrir, format, locks = globalThis.naviga
           if (choix) {
             if (choix === 'supprimer') {
               try {
-                // When the PUT outcome is unknown, a 404 cannot prove the copy
-                // will not finish writing on the service: require 204 or 410.
-                await supprimerCopie({
-                  copie: copieAttente,
-                  client,
-                  copies,
-                  accepterIntrouvable: !inconnue,
-                });
+                await supprimerCopie({ copie: copieAttente, client, copies });
               } catch {
                 // Stays marked projetSupprime: true in IndexedDB for retry.
               }

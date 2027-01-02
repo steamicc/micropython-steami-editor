@@ -656,3 +656,45 @@ test('two tabs: a creation request arriving after deletion never publishes a rea
   await expect(liste(deux).getByRole('status')).toHaveText(T.copiesSupprimees);
   await deux.close();
 });
+
+test('individual delete after a lost PUT response tombstones the slot so a delayed PUT gets 410', async ({
+  page,
+}) => {
+  await ouvrir(page);
+  let putCapture = null;
+  await page.route(COPIES, async (route) => {
+    if (route.request().method() === 'PUT' && !putCapture) {
+      putCapture = {
+        url: route.request().url(),
+        empreinte: route.request().headers()['x-empreinte-jeton'],
+        corps: route.request().postDataBuffer(),
+      };
+      await route.abort();
+      return;
+    }
+    await route.continue();
+  });
+
+  await ouvrirDialogue(page);
+  await action(dialogue(page), T.creer).click();
+  await expect(dialogue(page).getByRole('alert')).toBeVisible();
+  expect(putCapture).toBeTruthy();
+  await action(dialogue(page), TEXTES.annuler).click();
+
+  // Reopen the dialog and individually delete the waiting copy (404 -> tombstone).
+  await ouvrirDialogue(page);
+  await copies(page)
+    .getByRole('button', { name: /^Supprimer/ })
+    .click();
+  await expect(dialogue(page).getByRole('status')).toHaveText(T.supprimee);
+  expect(await enBase(page)).toEqual([]);
+
+  // Now the delayed original PUT finally arrives at the service: rejected with 410, never readable.
+  const id = putCapture.url.split('/').pop();
+  const reponse = await page.request.put(putCapture.url, {
+    headers: { 'x-empreinte-jeton': putCapture.empreinte },
+    data: putCapture.corps,
+  });
+  expect(reponse.status()).toBe(410);
+  expect(await statut(page, id)).toBe(410);
+});

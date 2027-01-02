@@ -31,6 +31,7 @@ const projetDe = (contenu = 'print("21,5 °C 🌡")\n', id = 'p1') => ({
 function fauxService() {
   const service = {
     rangees: new Map(),
+    supprimees: new Set(),
     demandes: [],
     panne: null,
     perdue: false,
@@ -39,6 +40,7 @@ function fauxService() {
       service.demandes.push(['ranger', id]);
       await service.avant();
       if (service.panne) throw new ErreurService(service.panne);
+      if (service.supprimees.has(id)) throw new ErreurService('supprimee');
       const creee = !service.rangees.has(id);
       if (creee) service.rangees.set(id, { octets, empreinteJeton });
       if (service.perdue) throw new ErreurService('reseau');
@@ -48,10 +50,12 @@ function fauxService() {
       service.demandes.push(['supprimer', id]);
       await service.avant();
       if (service.panne) throw new ErreurService(service.panne);
+      if (service.supprimees.has(id)) throw new ErreurService('supprimee');
       const rangee = service.rangees.get(id);
       if (!rangee) throw new ErreurService('introuvable');
       if (rangee.empreinteJeton !== (await empreinte(jeton))) throw new ErreurService('panne');
       service.rangees.delete(id);
+      service.supprimees.add(id);
     },
   };
   return service;
@@ -545,7 +549,10 @@ test('a lost PUT response followed by 404 keeps the deletion pending until the d
   let argsServeur;
   const envoye = new Promise((r) => (parti = r));
   const rangerOriginal = client.ranger.bind(client);
+  let premiere = true;
   client.ranger = async (...args) => {
+    if (!premiere) throw new ErreurService('reseau');
+    premiere = false;
     argsServeur = args;
     parti();
     // Simulate a lost network response on the client while the write is still
@@ -573,6 +580,75 @@ test('a lost PUT response followed by 404 keeps the deletion pending until the d
   assert.deepEqual(await deux.supprimerRestantes(), { restantes: 0 });
   assert.equal(client.rangees.size, 0);
   assert.equal(await deux.restantes(), 0);
+});
+
+test('individual delete and replacement of an unknown-outcome copy tombstone 404 or keep tracking', async () => {
+  // 1) Individual delete: when the service accepts tombstoning on 404, a delayed PUT gets 410.
+  {
+    const client = fauxService();
+    const { partage } = await partageDe(client);
+    let argsRetardes;
+    const rangerReel = client.ranger.bind(client);
+    client.ranger = async (...args) => {
+      argsRetardes = args;
+      throw new ErreurService('reseau');
+    };
+    assert.equal((await partage.creer(projetDe())).code, 'reseau');
+    const [copie] = await partage.duProjet('p1');
+    assert.equal(copie.issueInconnue, true);
+
+    client.ranger = rangerReel;
+    await partage.supprimer(copie);
+    assert.deepEqual(await partage.duProjet('p1'), []);
+    await assert.rejects(() => rangerReel(...argsRetardes), { code: 'supprimee' });
+    assert.equal(client.rangees.size, 0);
+  }
+
+  // 2) Individual delete: if tombstoning after 404 cannot complete, keep tracking the copy.
+  {
+    const client = fauxService();
+    const { partage } = await partageDe(client);
+    client.panne = 'reseau';
+    assert.equal((await partage.creer(projetDe())).code, 'reseau');
+    const [copie] = await partage.duProjet('p1');
+    assert.equal(copie.issueInconnue, true);
+
+    client.panne = null;
+    client.ranger = async () => {
+      throw new ErreurService('plein');
+    };
+    await assert.rejects(() => partage.supprimer(copie), { code: 'plein' });
+    assert.equal((await partage.duProjet('p1')).length, 1);
+  }
+
+  // 3) Replacement (`remplacee`): tombstones the old id so a delayed PUT cannot publish it,
+  //    and keeps the old waiting copy if tombstoning fails.
+  {
+    const client = fauxService();
+    const { partage } = await partageDe(client);
+    let argsRetardes;
+    const rangerReel = client.ranger.bind(client);
+    client.ranger = async (...args) => {
+      argsRetardes = args;
+      throw new ErreurService('reseau');
+    };
+    assert.equal((await partage.creer(projetDe('v1\n'))).code, 'reseau');
+    const [ancienne] = await partage.duProjet('p1');
+    assert.equal(ancienne.issueInconnue, true);
+
+    client.ranger = async () => {
+      throw new ErreurService('plein');
+    };
+    const refus = await partage.creer(projetDe('v2\n'), { remplacee: ancienne });
+    assert.equal(refus.code, 'plein');
+    assert.equal((await partage.duProjet('p1'))[0].id, ancienne.id);
+
+    client.ranger = rangerReel;
+    const ok = await partage.creer(projetDe('v2\n'), { remplacee: ancienne });
+    assert.ok(ok.copie);
+    await assert.rejects(() => rangerReel(...argsRetardes), { code: 'supprimee' });
+    assert.deepEqual([...client.rangees.keys()], [ok.copie.id]);
+  }
 });
 
 test('a project deleted in another tab before the network request never publishes a copy', async () => {
@@ -623,6 +699,7 @@ test('retrying a failed share after the project was deleted in another tab never
 
   const vraiService = fauxService();
   client.ranger = vraiService.ranger;
+  client.supprimer = vraiService.supprimer;
   await deux.projetSupprime('p1', true);
   const reprise = await un.creer(projetDe(), echec.reprise);
   assert.deepEqual(reprise, { code: 'supprimee', reprise: null });
