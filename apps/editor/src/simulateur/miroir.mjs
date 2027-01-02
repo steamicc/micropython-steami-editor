@@ -128,9 +128,19 @@ export function creerMiroir(simulateur) {
     get arretPossible() {
       return Boolean(surCarte(situation) && aLui() && simulateur.arretPossible);
     },
-    vue({ carteTourne }) {
+    vue({ carteTourne, carteDemarre = false }) {
       const maintenant = etat();
-      return maintenant === 'suit' && carteTourne && !aLui() ? 'prochain' : maintenant;
+      if (maintenant !== 'suit') return maintenant;
+      if (carteTourne && !aLui()) return 'prochain';
+      if (
+        carteDemarre &&
+        !carteTourne &&
+        aLui() &&
+        (simulateur.etat === 'execution' || simulateur.fin === 'fin')
+      ) {
+        return 'avance';
+      }
+      return maintenant;
     },
     erreurSeule({ carteEnErreur, sortie }) {
       if (!enMiroir(situation) || !aLui() || simulateur.fin !== 'erreur' || carteEnErreur)

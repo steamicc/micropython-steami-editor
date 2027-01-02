@@ -19,6 +19,7 @@ import { Aide, ID_CARTE, PastilleCarte } from './carte/PanneauCarte.jsx';
 import { SectionCarte } from './carte/SectionCarte.jsx';
 import {
   aFinirAvantDeFermer,
+  attendLaCarte,
   avertissementFirmware,
   etatBoutons,
   etatSaisie,
@@ -826,10 +827,12 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     />
   );
 
+  const carteDemarre = attendLaCarte(etatSession) && !programme && etatSession.etape !== 'question';
+
   const panneauSimulateur = (enBas) => (
     <PanneauSimulateur
       simulateur={simulateur}
-      miroir={miroir.vue({ carteTourne: programme })}
+      miroir={miroir.vue({ carteTourne: programme, carteDemarre })}
       arret={miroir.erreurSeule({
         carteEnErreur: Boolean(etatSession.traceback || etatSession.traceConsole),
         sortie: simulation.sortie,

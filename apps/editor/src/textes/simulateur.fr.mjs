@@ -42,7 +42,8 @@ export const TEXTES_SIMULATEUR = {
   simulateurArrete: (raison) => `Le simulateur s’est arrêté : ${raison}`,
 
   // The simulator in mirror, while presenting (src/simulateur/miroir.mjs).
-  miroirLegende: 'Simulateur : le même programme, piloté ici',
+  miroirLegende: 'Aperçu simulé : le même programme, piloté ici',
+  miroirAvance: 'Aperçu simulé déjà affiché — la carte démarre…',
   miroirIndisponible: 'Le simulateur ne peut pas suivre la carte dans ce navigateur.',
   miroirChargement: 'Le simulateur se prépare : il suivra le prochain essai.',
   miroirProchain: 'Le simulateur suivra le prochain essai.',

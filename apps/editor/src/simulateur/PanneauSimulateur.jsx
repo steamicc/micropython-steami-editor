@@ -44,6 +44,7 @@ function BoutonSon({ simulateur }) {
 // the mirror; arret: the line that tells an error of the simulator alone, or null.
 const MIROIR = {
   suit: TEXTES.miroirLegende,
+  avance: TEXTES.miroirAvance,
   chargement: TEXTES.miroirChargement,
   prochain: TEXTES.miroirProchain,
   indisponible: TEXTES.miroirIndisponible,
@@ -94,7 +95,7 @@ export function PanneauSimulateur({
         <div className="simu-reglages">
           {/* Not to be taken for the board. Without a simulator, one message: why. */}
           {miroir && (
-            <p className="simu-miroir">
+            <p className="simu-miroir" data-etat={miroir}>
               {miroir === 'indisponible' && absent ? `${MIROIR[miroir]} ${absent}` : MIROIR[miroir]}
             </p>
           )}

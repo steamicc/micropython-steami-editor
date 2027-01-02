@@ -249,6 +249,18 @@ test('the board runs what the simulator did not get: it follows the next run', (
   assert.equal(banc().miroir.vue({ carteTourne: false }), 'suit');
 });
 
+test('when the simulated preview is ready while the board is still starting, vue reports avance', () => {
+  const b = banc();
+  b.suivie().essayerProjet(PROJET);
+  // Simulator is already running while board startup has not entered programme yet.
+  assert.equal(b.miroir.vue({ carteTourne: false, carteDemarre: true }), 'avance');
+  // Simulator finished before board started: still clearly identified as simulated preview.
+  Object.assign(b.simulateur, { etat: 'pret', fin: 'fin', arretPossible: false });
+  assert.equal(b.miroir.vue({ carteTourne: false, carteDemarre: true }), 'avance');
+  // Once the real board starts running, the normal mirror caption returns.
+  assert.equal(b.miroir.vue({ carteTourne: true, carteDemarre: false }), 'suit');
+});
+
 test('an error of the simulator alone, in a line', () => {
   const traceback =
     'Traceback (most recent call last):\n  File "main.py", line 1, in <module>\nImportError: no module named \'xyz\'\n';
