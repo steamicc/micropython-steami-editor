@@ -226,7 +226,7 @@
 .simu-reglages {
   flex: none;
   max-height: 45cqh;
-  overflow: auto;
+  overflow: hidden auto;
   padding: 10px 14px 12px;
   font-size: 0.8125rem;
 }
@@ -236,17 +236,42 @@
   line-height: 1.45;
 }
 
-/* The tabs stay in view above the settings that scroll. */
+/* The tabs stay in view above the settings that scroll, and scroll horizontally on their own. */
 .simu-onglets {
   position: sticky;
   z-index: 1;
   top: -10px;
   display: flex;
-  height: var(--onglets);
+  min-height: var(--onglets);
+  overflow: auto hidden;
+  scrollbar-width: none;
   margin: 0 -14px 10px;
   padding: 0 2px;
   border-bottom: 1px solid var(--bordure);
   background: var(--surface);
+}
+
+.simu-onglets > .onglet-bas {
+  flex: none;
+  white-space: nowrap;
+}
+
+.simu-onglets.suite-avant {
+  mask-image: linear-gradient(to right, transparent, #000 28px);
+}
+
+.simu-onglets.suite-apres {
+  mask-image: linear-gradient(to left, transparent, #000 28px);
+}
+
+.simu-onglets.suite-avant.suite-apres {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 28px,
+    #000 calc(100% - 28px),
+    transparent
+  );
 }
 
 .simu-onglets:first-child {
@@ -299,6 +324,56 @@
 
 .simu-deplier[aria-expanded='true'] svg {
   transform: rotate(90deg);
+}
+
+.simu-groupe {
+  margin-top: 6px;
+  border-top: 1px solid var(--bordure);
+}
+
+.simu-groupe:first-child {
+  margin-top: 2px;
+}
+
+.simu-groupe-titre {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--cible);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gris);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.simu-groupe-titre svg {
+  flex: none;
+  transition: transform 0.12s ease;
+}
+
+.simu-groupe-titre[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .simu-groupe-titre svg {
+    transition: none;
+  }
+}
+
+.simu-groupe-titre:focus-visible {
+  outline: 2px solid var(--accent-texte);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
+.simu-groupe-corps {
+  padding-bottom: 4px;
 }
 
 .simu-reglage {
@@ -912,6 +987,10 @@
 @container (max-width: 660px) {
   .simu-corps-bas .simu-reglages {
     padding-inline: 10px;
+  }
+
+  .simu-corps-bas .simu-onglets {
+    margin-inline: -10px;
   }
 
   .simu-corps-bas .simu-reglage {

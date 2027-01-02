@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { TEXTES_SIMULATEUR as TEXTES } from '../textes/simulateur.fr.mjs';
 import { ongletVise } from '../disposition/clavierOnglets.mjs';
-import { CAPTEURS, cranDe, masseDe, tensionDe } from './capteurs.mjs';
+import { CAPTEURS, cranDe, grouperCapteurs, masseDe, tensionDe } from './capteurs.mjs';
 import { ONGLETS_REGLAGES, ongletMontre, ongletsPresents } from './ongletsReglages.mjs';
 import { ModuleKitA } from './kitA/ModuleKitA.jsx';
 import { useSuivi } from './useSuivi.js';
@@ -214,17 +214,56 @@ function ModulesJacdac({ simulateur, programme, PanneauModules }) {
 }
 
 const ID_AUTRES = 'simu-autres';
+// Width of the fade on the scrollable tab row (simulateur.css).
+const FONDU = 28;
+
+// Secondary sensors grouped by usage (ambiance, movement & orientation, power & pins).
+// The first group starts open so ambient sliders are immediately reachable on unfold,
+// while keeping the panel height bounded and preserving open state across re-renders.
+function GroupesCapteurs({ capteurs, simulateur }) {
+  const groupes = grouperCapteurs(capteurs);
+  const [ouverts, setOuverts] = useState(() => new Set([groupes[0]?.id].filter(Boolean)));
+  const basculer = (id) =>
+    setOuverts((avant) => {
+      const suivant = new Set(avant);
+      if (suivant.has(id)) suivant.delete(id);
+      else suivant.add(id);
+      return suivant;
+    });
+  return groupes.map((groupe) => {
+    const estOuvert = ouverts.has(groupe.id);
+    const idCorps = `simu-groupe-${groupe.id}`;
+    return (
+      <div key={groupe.id} className="simu-groupe">
+        <button
+          type="button"
+          className="simu-groupe-titre"
+          aria-expanded={estOuvert}
+          aria-controls={idCorps}
+          onClick={() => basculer(groupe.id)}
+        >
+          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+            <path d="M3 1l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.6" />
+          </svg>
+          {groupe.nom}
+        </button>
+        <div id={idCorps} className="simu-groupe-corps" hidden={!estOuvert}>
+          <Liste capteurs={groupe.capteurs} simulateur={simulateur} />
+        </div>
+      </div>
+    );
+  });
+}
 
 // The settings of the sensors: first those that the program uses (programme.capteurs, their
 // ids; programme is null when nobody could read it: then all of them show), the others folded,
 // or not there at all (avecAutres).
 function Capteurs({ simulateur, programme, avecAutres, ouvert, onOuvrir }) {
-  const liste = (capteurs) => <Liste capteurs={capteurs} simulateur={simulateur} />;
   if (!programme) {
     return (
       <>
         <h3>{TEXTES.simulateurTousCapteurs}</h3>
-        {liste(CAPTEURS)}
+        <GroupesCapteurs capteurs={CAPTEURS} simulateur={simulateur} />
       </>
     );
   }
@@ -233,7 +272,7 @@ function Capteurs({ simulateur, programme, avecAutres, ouvert, onOuvrir }) {
   return (
     <>
       {premiers.length > 0 && <h3>{TEXTES.simulateurCapteursUtilises}</h3>}
-      {liste(premiers)}
+      <Liste capteurs={premiers} simulateur={simulateur} />
       {autres.length > 0 && (
         <>
           <button
@@ -249,7 +288,7 @@ function Capteurs({ simulateur, programme, avecAutres, ouvert, onOuvrir }) {
             {premiers.length > 0 ? TEXTES.simulateurAutresCapteurs : TEXTES.simulateurTousCapteurs}
           </button>
           <div id={ID_AUTRES} hidden={!ouvert}>
-            {liste(autres)}
+            <GroupesCapteurs capteurs={autres} simulateur={simulateur} />
           </div>
         </>
       )}
@@ -260,15 +299,57 @@ function Capteurs({ simulateur, programme, avecAutres, ouvert, onOuvrir }) {
 const idOnglet = (onglet) => `onglet-reglages-${onglet}`;
 const idVolet = (onglet) => `volet-reglages-${onglet}`;
 
-// The same keyboard as the other rows of tabs (PanneauBas.jsx).
+// Scroll one tab into view inside its own strip, never scrolling the settings container.
+function montrerDansRangee(rangee, element) {
+  if (!rangee || !element) return;
+  const zone = rangee.getBoundingClientRect();
+  const onglet = element.getBoundingClientRect();
+  if (!zone.width || !onglet.width) return;
+  const marge = Math.max(0, Math.min(FONDU, (zone.width - onglet.width) / 2));
+  const avant = zone.left + marge - onglet.left;
+  const apres = onglet.right - (zone.right - marge);
+  if (avant > 0) rangee.scrollLeft -= Math.ceil(avant);
+  else if (apres > 0) rangee.scrollLeft += Math.ceil(apres);
+}
+
+// The same keyboard as the other rows of tabs (PanneauBas.jsx), with its own horizontal
+// scrolling on narrow mobile columns so tab panels stay fixed horizontally.
 function Onglets({ presents, montre, onChoisir }) {
   const liste = useRef(null);
+  const ordre = presents.join('/');
+
+  useLayoutEffect(() => {
+    const rangee = liste.current;
+    if (!rangee) return undefined;
+    const signaler = () => {
+      const reste = rangee.scrollWidth - rangee.clientWidth - rangee.scrollLeft;
+      rangee.classList.toggle('suite-avant', rangee.scrollLeft > 1);
+      rangee.classList.toggle('suite-apres', reste > 1);
+    };
+    const ajuster = () => {
+      montrerDansRangee(rangee, rangee.querySelector('[aria-selected="true"]'));
+      signaler();
+    };
+    ajuster();
+    const observateur = new ResizeObserver(ajuster);
+    observateur.observe(rangee);
+    rangee.addEventListener('scroll', signaler);
+    return () => {
+      observateur.disconnect();
+      rangee.removeEventListener('scroll', signaler);
+    };
+  }, [montre, ordre]);
+
   function surTouche(e) {
     const cible = ongletVise(e.key, presents.indexOf(montre), presents.length);
     if (cible === null) return;
     e.preventDefault();
     onChoisir(presents[cible]);
-    liste.current?.querySelectorAll('[role="tab"]')[cible]?.focus();
+    const bouton = liste.current?.querySelectorAll('[role="tab"]')[cible];
+    if (bouton) {
+      montrerDansRangee(liste.current, bouton);
+      bouton.focus({ preventScroll: true });
+    }
   }
   return (
     <div
@@ -277,6 +358,11 @@ function Onglets({ presents, montre, onChoisir }) {
       className="simu-onglets"
       ref={liste}
       onKeyDown={surTouche}
+      onFocus={(e) => {
+        if (e.target.getAttribute?.('role') === 'tab') {
+          montrerDansRangee(liste.current, e.target);
+        }
+      }}
     >
       {presents.map((o) => (
         <button

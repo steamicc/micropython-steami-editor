@@ -96,6 +96,11 @@ export const TEXTES_SIMULATEUR = {
   simulateurCapteursUtilises: 'Capteurs utilisés par ce programme',
   simulateurAutresCapteurs: 'Autres capteurs',
   simulateurTousCapteurs: 'Capteurs',
+  simulateurGroupesCapteurs: {
+    ambiance: 'Ambiance',
+    mouvement: 'Mouvement et orientation',
+    alimentation: 'Alimentation et broches',
+  },
   // The pins of the edge connector that the program uses (src/simulateur/Reglages.jsx).
   simulateurBroches: 'Broches utilisées par ce programme',
   simulateurFichierUsb: 'Fichier du disque USB',
