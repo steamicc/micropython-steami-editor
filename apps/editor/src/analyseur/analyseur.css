@@ -834,8 +834,8 @@ li.signal-trame {
 .analyseur-repere-groupe {
   display: inline-flex;
   align-items: center;
-  gap: 1px;
-  padding: 1px 2px 1px 6px;
+  gap: 2px;
+  padding: 1px 2px;
   border-radius: 5px;
   border: 1px solid transparent;
 }
@@ -846,7 +846,13 @@ li.signal-trame {
 }
 
 .analyseur-repere {
-  padding-right: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 5px;
   border-radius: 4px;
   cursor: pointer;
 }
@@ -857,6 +863,12 @@ li.signal-trame {
 }
 
 @media (pointer: coarse) {
+  .analyseur-repere {
+    min-width: var(--cible);
+    min-height: var(--cible);
+    padding: 0 8px;
+  }
+
   .analyseur-pas {
     width: var(--cible);
     height: var(--cible);

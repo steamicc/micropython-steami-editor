@@ -483,7 +483,9 @@ body,
 .onglets {
   flex: none;
   display: flex;
-  height: var(--onglets);
+  min-height: var(--onglets);
+  overflow: auto hidden;
+  scrollbar-width: none;
   border-bottom: 1px solid var(--bordure);
 }
 
@@ -566,15 +568,15 @@ body,
 }
 
 /* More tabs on a side: it fades, where a cut name could pass for a whole one. */
-.onglets-code.suite-avant {
+:is(.onglets, .onglets-code).suite-avant {
   --avant: 28px;
 }
 
-.onglets-code.suite-apres {
+:is(.onglets, .onglets-code).suite-apres {
   --apres: 28px;
 }
 
-.onglets-code:is(.suite-avant, .suite-apres) {
+:is(.onglets, .onglets-code):is(.suite-avant, .suite-apres) {
   mask-image: linear-gradient(
     to right,
     transparent,
