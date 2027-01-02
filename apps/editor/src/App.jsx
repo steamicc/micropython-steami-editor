@@ -45,7 +45,7 @@ import { FICHIER_PRINCIPAL, estPython } from './projet/projet.mjs';
 import { creerAdresse } from './adresse.mjs';
 import { creerChangement } from './projet/changement.mjs';
 import { useProjet } from './projet/useProjet.js';
-import { peutQuitterPreparer, usePreparationEnCours } from './preparer/etat.js';
+import { Preparer, peutQuitterPreparer, usePreparationEnCours } from './preparer/Preparer.jsx';
 import { MessageInsertion } from './reference/MessageInsertion.jsx';
 import { PanneauReference } from './reference/PanneauReference.jsx';
 import { useReference } from './reference/useReference.js';
@@ -64,9 +64,6 @@ import { useSuiviDuPas } from './analyseur/suiviDuPas.js';
 import { TEXTES } from './textes/fr.mjs';
 
 // Views and secondary tabs loaded on demand, so the initial bundle stays lean.
-const Preparer = lazy(() =>
-  import('./preparer/Preparer.jsx').then((m) => ({ default: m.Preparer })),
-);
 const Analyseur = lazy(() =>
   import('./analyseur/Analyseur.jsx').then((m) => ({ default: m.Analyseur })),
 );
@@ -125,9 +122,7 @@ export function App() {
   // editor first shows. Above the views too: a choice holds until the next connection.
   const [visee, setVisee] = useState(null);
   return vue === 'preparer' ? (
-    <Suspense fallback={null}>
-      <Preparer />
-    </Suspense>
+    <Preparer />
   ) : (
     <VueEditeur
       adresse={adresse}
