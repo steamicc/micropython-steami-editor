@@ -41,6 +41,7 @@ const contraste = (a, b) => {
 const PAIRES = [
   ['encre', 'surface', 4.5],
   ['encre', 'fond', 4.5],
+  ['encre', 'accent-fond', 4.5],
   ['sur-accent', 'accent', 4.5],
   ['gris', 'surface', 4.5],
   ['gris', 'fond', 4.5],

@@ -57,6 +57,7 @@
   justify-content: center;
   overflow: hidden auto;
   scrollbar-width: thin;
+  scrollbar-color: var(--bordure-champ) var(--fond);
   container-type: size;
   background: var(--fond);
   border-bottom: 1px solid var(--bordure);
