@@ -59,7 +59,24 @@ const partage = lireReglagePartageFichier();
 
 export default defineConfig({
   // EDITEUR_SORTIE: another output folder, so that two builds can live side by side.
-  build: { outDir: process.env.EDITEUR_SORTIE || 'dist' },
+  build: {
+    outDir: process.env.EDITEUR_SORTIE || 'dist',
+    rolldownOptions: {
+      output: {
+        // Stable vendor chunks keep their hash across editor releases, so returning
+        // classrooms only fetch the smaller application chunk.
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /node_modules\/(react|react-dom|scheduler)\// },
+            {
+              name: 'codemirror',
+              test: /node_modules\/(@codemirror|@lezer|style-mod|w3c-keyname|crelt)\//,
+            },
+          ],
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     {
