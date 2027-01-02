@@ -340,7 +340,7 @@ body,
   justify-content: space-between;
   gap: 16px;
   margin: 0;
-  padding: 4px 12px;
+  padding: 4px 16px;
   background: var(--alerte-fond);
   color: var(--alerte-encre);
   font-size: 0.8125rem;
@@ -353,7 +353,7 @@ body,
   justify-content: space-between;
   gap: 16px;
   margin: 0;
-  padding: 4px 12px;
+  padding: 4px 16px;
   background: var(--erreur-fond);
   color: var(--erreur-encre);
   font-weight: 500;
@@ -376,7 +376,7 @@ body,
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 4px 12px;
+  padding: 4px 16px;
   background: var(--accent-fond);
   border-bottom: 1px solid var(--bordure);
 }

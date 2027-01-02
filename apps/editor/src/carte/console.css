@@ -275,7 +275,7 @@
   align-items: center;
   gap: 12px;
   margin: 0;
-  padding: 4px 12px;
+  padding: 4px 16px;
   background: var(--accent-fond);
   color: var(--encre);
   border-bottom: 1px solid var(--bordure);

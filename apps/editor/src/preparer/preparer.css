@@ -54,6 +54,7 @@
 }
 
 .preparer-corps p {
+  max-width: 75ch;
   margin: 0 0 10px;
   line-height: 1.5;
 }
