@@ -369,7 +369,9 @@ export function Preparer() {
           {absent && <p className="preparer-erreur">{absent}</p>}
           {verrouVerifie && lectureSeule && (
             <p className="preparer-erreur" role="status">
-              {TEXTES.preparerOuvertAilleurs}
+              {coordination.exclusiviteInconnue
+                ? TEXTES.preparerExclusiviteInconnue
+                : TEXTES.preparerOuvertAilleurs}
             </p>
           )}
           <div className="preparer-actions">

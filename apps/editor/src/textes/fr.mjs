@@ -926,6 +926,8 @@ export const TEXTES = {
     'L’éditeur utilise la carte (envoi, fichiers, question ou lecture en cours) : attendre la fin, ou revenir à l’éditeur pour la terminer, puis recommencer.',
   preparerOuvertAilleurs:
     'La préparation des cartes est déjà ouverte dans un autre onglet : le récapitulatif est affiché ici en lecture seule. Fermer l’autre onglet pour préparer une carte ici.',
+  preparerExclusiviteInconnue:
+    'Ce navigateur ne permet pas de garantir l’exclusivité entre onglets : le récapitulatif est affiché ici en lecture seule.',
   commencerSerie: 'Commencer la série',
   connecterCarte: 'Connecter une carte',
   reconnecterCarte: 'Reconnecter la carte',

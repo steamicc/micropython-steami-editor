@@ -313,10 +313,26 @@ test('old lock holder cannot overwrite storage after closing and handing over th
   await deux.fermer();
 });
 
-test('fallback without Web Locks stays read-only until ownership is established', async () => {
-  const stockage = faux();
+test('without Web Locks, absence of exclusivity keeps the series read-only and never alters storage', async () => {
+  // Pre-existing storage with an active board A1 in progress (e.g. held by a slow tab).
+  const stockage = faux({
+    version: 1,
+    commencee: true,
+    enCours: 'A1',
+    cartes: [
+      {
+        numeroSerie: 'A1',
+        avant: { daplink: null, pile: null, micropython: null, revision: null },
+        apres: { daplink: null, pile: null, micropython: null, revision: null },
+        resultat: null,
+        raison: null,
+        etape: 'micropython',
+        installees: [],
+      },
+    ],
+  });
   const ouverts = new Set();
-  class FauxCanalAsynchrone {
+  class FauxCanalLent {
     constructor(nom) {
       this.nom = nom;
       this.onmessage = null;
@@ -326,9 +342,7 @@ test('fallback without Web Locks stays read-only until ownership is established'
       const copie = structuredClone(data);
       for (const autre of [...ouverts]) {
         if (autre !== this && autre.nom === this.nom) {
-          setTimeout(() => {
-            if (ouverts.has(autre)) autre.onmessage?.({ data: copie });
-          }, 10);
+          autre.onmessage?.({ data: copie });
         }
       }
     }
@@ -337,49 +351,41 @@ test('fallback without Web Locks stays read-only until ownership is established'
     }
   }
 
-  // Tab 1 opens without Web Locks, waits the fallback window, and starts A1.
-  const un = coordonnerSerie({
+  // Even with no reply at all (or a reply delayed beyond any timeout), a tab
+  // without Web Locks stays read-only and never marks A1 unfinished.
+  const seul = coordonnerSerie({
     stockage,
-    locks: undefined,
-    CanalImpl: FauxCanalAsynchrone,
-    delaiRepli: 40,
+    locks: null,
+    CanalImpl: FauxCanalLent,
   });
-  assert.equal(un.serie.lectureSeule, true);
-  assert.equal(await un.pret, false);
-  assert.equal(un.serie.lectureSeule, false);
-  un.serie.commencer();
-  un.serie.carteBranchee('A1');
-  un.serie.noterEtape('A1', 'micropython');
+  assert.equal(seul.exclusiviteInconnue, true);
+  assert.equal(await seul.pret, true);
+  assert.equal(seul.serie.lectureSeule, true);
+  assert.equal(seul.serie.etat.cartes[0].resultat, null);
+  assert.equal(stockage.contenu.cartes[0].resultat, null);
+  assert.equal(seul.serie.carteBranchee('B2'), null);
+  assert.equal(stockage.contenu.cartes.length, 1);
 
-  // Tab 2 opens while A1 is in progress: must remain read-only while waiting
-  // for Tab 1's async 'present' reply, and must NEVER mark A1 unfinished.
-  const deux = coordonnerSerie({
+  // Live updates announced on the channel are still reflected in read-only mode.
+  stockage.contenu = {
+    ...stockage.contenu,
+    enCours: null,
+    cartes: [{ ...stockage.contenu.cartes[0], resultat: 'prete', etape: null }],
+  };
+  const emetteur = new FauxCanalLent('steami-editeur:preparer-serie');
+  emetteur.postMessage({ type: 'maj' });
+  assert.equal(seul.serie.etat.cartes[0].resultat, 'prete');
+  emetteur.close();
+  await seul.fermer();
+
+  // Without BroadcastChannel either, exclusivity is still indeterminate -> read-only.
+  const sansCanal = coordonnerSerie({
     stockage,
-    locks: undefined,
-    CanalImpl: FauxCanalAsynchrone,
-    delaiRepli: 40,
+    locks: null,
+    CanalImpl: null,
   });
-  assert.equal(deux.serie.lectureSeule, true);
-  assert.equal(stockage.contenu.cartes[0].resultat, null);
-  assert.equal(await deux.pret, true);
-  assert.equal(deux.serie.lectureSeule, true);
-  assert.equal(stockage.contenu.cartes[0].resultat, null);
-
-  // Tab 1 finishes A1 and closes; Tab 2 is promoted without losing A1.
-  un.serie.noterResultat('A1', { resultat: 'prete', versionsApres: W });
-  await un.fermer();
-  await new Promise((r) => setTimeout(r, 30));
-
-  assert.equal(deux.serie.lectureSeule, false);
-  assert.equal(deux.serie.etat.cartes[0].resultat, 'prete');
-  deux.serie.carteBranchee('B2');
-  deux.serie.noterResultat('B2', { resultat: 'prete', versionsApres: W });
-  assert.deepEqual(
-    stockage.contenu.cartes.map((c) => [c.numeroSerie, c.resultat]),
-    [
-      ['A1', 'prete'],
-      ['B2', 'prete'],
-    ],
-  );
-  await deux.fermer();
+  assert.equal(sansCanal.exclusiviteInconnue, true);
+  assert.equal(await sansCanal.pret, true);
+  assert.equal(sansCanal.serie.lectureSeule, true);
+  await sansCanal.fermer();
 });

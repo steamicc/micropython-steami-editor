@@ -15,7 +15,6 @@
 // plugged in carteBranchee, or a reload) becomes 'inachevee' at its step.
 // Plugging it back resumes the same line (also after 'echec' or
 // 'a-mettre-de-cote', as a retry); a 'prete' one is left untouched.
-import { creerVerrou } from '../projet/verrou.mjs';
 import { creerVerrouProjet } from '../projet/verrouWeb.mjs';
 
 export const CLE_SERIE = 'steami-preparer-serie-v1';
@@ -270,13 +269,14 @@ export function creerSerie(stockage, { lectureSeule = false, surEcriture = () =>
 
 // Coordinates a series across tabs: at most one tab holds the exclusive lock and
 // can mutate the series (or mark an orphaned board unfinished); any other tab
-// stays read-only and follows updates live until promoted.
+// stays read-only and follows updates live until promoted. Without Web Locks,
+// exclusivity across tabs cannot be established (silence is indeterminate), so
+// the series stays read-only rather than risking concurrent writes.
 export function coordonnerSerie({
   stockage,
   locks = globalThis.navigator?.locks,
   CanalImpl = globalThis.BroadcastChannel,
   fabriqueVerrou = null,
-  delaiRepli = 150,
 } = {}) {
   let canal = null;
   let ferme = false;
@@ -293,6 +293,7 @@ export function coordonnerSerie({
   }
 
   let verrou;
+  const exclusiviteInconnue = !fabriqueVerrou && !locks;
   const surChangement = (seule) => {
     if (ferme) return;
     if (seule) serie.passerEnLectureSeule();
@@ -307,49 +308,10 @@ export function coordonnerSerie({
       locks,
       surPromotion: () => surChangement(false),
     });
-  } else if (!CanalImpl) {
-    verrou = { initial: Promise.resolve(false), fermer() {} };
   } else {
-    let resoudre;
-    let etabli = false;
-    let minuteur = null;
-    const initial = new Promise((resolve) => {
-      resoudre = resolve;
-    });
-    const conclure = (seule) => {
-      if (etabli) return;
-      etabli = true;
-      clearTimeout(minuteur);
-      minuteur = null;
-      resoudre(seule);
-    };
-    let premier = true;
-    const v = creerVerrou({
-      projetId: ID_VERROU_SERIE,
-      CanalImpl,
-      surChangement(seule) {
-        // creerVerrou starts optimistically with surChangement(false) before
-        // any 'present' reply arrives over BroadcastChannel: ignore that first
-        // call and keep this tab read-only until ownership is established.
-        if (premier) {
-          premier = false;
-          return;
-        }
-        if (!etabli) {
-          if (seule) conclure(true);
-          return;
-        }
-        surChangement(seule);
-      },
-    });
-    if (!etabli) minuteur = setTimeout(() => conclure(false), delaiRepli);
-    verrou = {
-      initial,
-      fermer() {
-        conclure(true);
-        v.fermer();
-      },
-    };
+    // Without Web Locks, absence of a reply from another tab is indeterminate:
+    // keep the series read-only rather than assuming exclusivity after a timeout.
+    verrou = { initial: Promise.resolve(true), fermer() {} };
   }
 
   const pret = verrou.initial.then((seule) => {
@@ -362,6 +324,7 @@ export function coordonnerSerie({
   return {
     serie,
     pret,
+    exclusiviteInconnue,
     async fermer() {
       ferme = true;
       // Revoke write access before releasing the lock so a late response from
