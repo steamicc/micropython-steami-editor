@@ -24,6 +24,19 @@
   --courbe-6: #ffbf23;
 }
 
+/* L’éditeur suit le thème du système sans attribut data-theme. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --courbes-fond: #18191a;
+    --courbe-1: #8ab4f8;
+    --courbe-2: #fb923c;
+    --courbe-3: #f3f4f6;
+    --courbe-4: #5eead4;
+    --courbe-5: #c4b5fd;
+    --courbe-6: #ffbf23;
+  }
+}
+
 /* Name, legend and bounds on the left of the plot, which has all the height. */
 .courbes-figure {
   flex: 1 0 64px;

@@ -43,6 +43,13 @@
   --voie-2: #c2410c;
   --voie-3: #0f766e;
   --voie-4: #7c3aed;
+  --courbes-fond: #fafbfc;
+  --courbe-1: #1d4ed8;
+  --courbe-2: #c2410c;
+  --courbe-3: #15171c;
+  --courbe-4: #0f766e;
+  --courbe-5: #7c3aed;
+  --courbe-6: #916700;
   --voile: rgb(21 23 28 / 40%);
   --ombre-menu: 0 4px 16px rgb(21 23 28 / 16%);
   --ombre-bulle: 0 6px 18px rgb(21 23 28 / 14%);
@@ -103,6 +110,13 @@
     --voie-2: #fb923c;
     --voie-3: #2dd4bf;
     --voie-4: #c084fc;
+    --courbes-fond: #18191a;
+    --courbe-1: #8ab4f8;
+    --courbe-2: #fb923c;
+    --courbe-3: #f3f4f6;
+    --courbe-4: #5eead4;
+    --courbe-5: #c4b5fd;
+    --courbe-6: #ffbf23;
     --voile: rgb(0 0 0 / 60%);
     --ombre-menu: 0 4px 16px rgb(0 0 0 / 45%);
     --ombre-bulle: 0 6px 18px rgb(0 0 0 / 45%);

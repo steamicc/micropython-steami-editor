@@ -75,6 +75,14 @@ const PAIRES = [
   ['voie-2', 'surface-subtile', 3],
   ['voie-3', 'surface-subtile', 3],
   ['voie-4', 'surface-subtile', 3],
+  ['courbe-1', 'courbes-fond', 3],
+  ['courbe-2', 'courbes-fond', 3],
+  ['courbe-3', 'courbes-fond', 3],
+  ['courbe-4', 'courbes-fond', 3],
+  ['courbe-5', 'courbes-fond', 3],
+  ['courbe-6', 'courbes-fond', 3],
+  ['faute', 'surface', 3],
+  ['nom-faute', 'surface', 3],
 ];
 
 for (const [nom, theme] of Object.entries({ clair, sombre })) {
@@ -94,4 +102,43 @@ test('active tab indicator uses accessible accent text token', () => {
     ":is(.onglet, .onglet-bas, .onglet-code)[aria-selected='true']",
   );
   assert.match(ongletActif, /border-bottom-color:\s*var\(--accent-texte\)/);
+});
+
+test('dark-mode live curves tokens match figure.css prefers-color-scheme override', () => {
+  const figureCss = lire('../../../packages/docusaurus-steami/src/courbes/figure.css');
+  const debutMedia = figureCss.indexOf('@media (prefers-color-scheme: dark)');
+  assert.notEqual(debutMedia, -1, 'figure.css dark media query');
+  const sombreFigure = variables(blocDe(figureCss.slice(debutMedia), ':root:not([data-theme])'));
+  for (const cle of [
+    'courbes-fond',
+    'courbe-1',
+    'courbe-2',
+    'courbe-3',
+    'courbe-4',
+    'courbe-5',
+    'courbe-6',
+  ]) {
+    assert.equal(sombreFigure[cle], sombre[cle], `figure.css dark --${cle}`);
+  }
+});
+
+test('dark-mode syntax error SVG markers use dark theme tokens with readable inner glyphs', () => {
+  const styleCss = lire('./style.css');
+  const debutMedia = styleCss.indexOf('@media (prefers-color-scheme: dark)');
+  assert.notEqual(debutMedia, -1, 'style.css dark media query');
+  const blocSombre = styleCss.slice(debutMedia);
+  const encFaute = encodeURIComponent(sombre.faute);
+  const encNom = encodeURIComponent(sombre['nom-faute']);
+  const encGlyphe = encodeURIComponent(sombre['sur-accent']);
+  assert.ok(blocSombre.includes(encFaute), `missing dark faute ${sombre.faute} in style.css`);
+  assert.ok(
+    blocSombre.includes(encNom),
+    `missing dark nom-faute ${sombre['nom-faute']} in style.css`,
+  );
+  assert.ok(
+    blocSombre.includes(encGlyphe),
+    `missing dark marker glyph ${sombre['sur-accent']} in style.css`,
+  );
+  assert.ok(contraste(sombre['sur-accent'], sombre.faute) >= 4.5);
+  assert.ok(contraste(sombre['sur-accent'], sombre['nom-faute']) >= 4.5);
 });
