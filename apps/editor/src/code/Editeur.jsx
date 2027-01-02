@@ -121,8 +121,9 @@ const THEME = EditorView.theme({
     fontVariantLigatures: 'none',
     lineHeight: 'calc(22px * var(--echelle, 1))',
   },
-  // At the end, the room of « Erreur ligne N », which lies over the code.
-  '.cm-content': { padding: '4px 0 calc(var(--cible) + 12px)', caretColor: 'var(--encre)' },
+  // At the end, the room of « Erreur ligne N », which lies over the code; on the
+  // right, 12 px keep the end of a line clear of the 24 px separator grab band.
+  '.cm-content': { padding: '4px 12px calc(var(--cible) + 12px) 0', caretColor: 'var(--encre)' },
   '.cm-gutters': {
     backgroundColor: 'var(--surface-subtile)',
     color: 'var(--syntaxe-commentaire)',
