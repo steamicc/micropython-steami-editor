@@ -35,6 +35,8 @@ const tailleSimulateur = () => (assezHaut() ? '52%' : '50%');
 const DROITE = 260;
 // In presentation mode the simulator takes at most this share (in %): the code keeps 55 %.
 const MAX_DROITE_PRESENTATION = 45;
+// Above WCAG 2.5.8 (24 px) on touchscreens while keeping a crisp 1 px divider visually.
+const CIBLE_POIGNEE = { coarse: 32, fine: 12 };
 
 function Poignee({ orientation }) {
   return (
@@ -192,6 +194,7 @@ export function Disposition({
         className={classes.join(' ')}
         inert={dessus}
         groupRef={groupe}
+        resizeTargetMinimumSize={CIBLE_POIGNEE}
         // After the group has done with its layout.
         onLayoutChange={() => queueMicrotask(imposer)}
         onLayoutChanged={memoriser(prefs, onTailles, { gauche: 'gauche', droite: 'droite' })}
@@ -213,6 +216,7 @@ export function Disposition({
         <Panel id="centre" className="panneau" minSize="20%">
           <Group
             orientation="vertical"
+            resizeTargetMinimumSize={CIBLE_POIGNEE}
             onLayoutChanged={memoriser(prefs, onTailles, { bas: nomBas })}
           >
             <Panel id="editeur" className="panneau" minSize={haut ? EDITEUR : EDITEUR_BAS}>
