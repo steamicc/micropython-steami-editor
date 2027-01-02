@@ -63,14 +63,27 @@ export default defineConfig({
     outDir: process.env.EDITEUR_SORTIE || 'dist',
     rolldownOptions: {
       output: {
-        // Stable vendor chunks keep their hash across editor releases, so returning
-        // classrooms only fetch the smaller application chunk.
+        // Stable vendor and workspace-library chunks keep their hash across
+        // editor releases and keep the entry chunk under Vite's 500 kB limit
+        // without adding waterfall requests on first paint.
         codeSplitting: {
           groups: [
             { name: 'react', test: /node_modules\/(react|react-dom|scheduler)\// },
             {
               name: 'codemirror',
               test: /node_modules\/(@codemirror|@lezer|style-mod|w3c-keyname|crelt)\//,
+            },
+            {
+              name: 'vendor',
+              test: /node_modules\/(react-resizable-panels|fflate|idb)\//,
+            },
+            {
+              name: 'board-connection',
+              test: /packages\/board-connection\//,
+            },
+            {
+              name: 'partage',
+              test: /packages\/partage\//,
             },
           ],
         },
