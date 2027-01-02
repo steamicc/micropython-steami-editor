@@ -604,3 +604,55 @@ test('a link to another project opened over a failure: its copy is not mixed wit
   await expect(action(autre, T.creer)).toBeVisible();
   await expect(autre.getByRole('alert')).toHaveCount(0);
 });
+
+test('two tabs: a creation request arriving after deletion never publishes a readable copy', async ({
+  context,
+  page,
+}) => {
+  await ouvrir(page);
+  let libererPut;
+  let putIntercepte;
+  const attentePut = new Promise((r) => (putIntercepte = r));
+  let idCopie = null;
+  await page.route(COPIES, async (route) => {
+    if (route.request().method() === 'PUT') {
+      idCopie = route.request().url().split('/').pop();
+      putIntercepte();
+      await new Promise((r) => (libererPut = r));
+    }
+    await route.continue();
+  });
+
+  await ouvrirDialogue(page);
+  await action(dialogue(page), T.creer).click();
+  await attentePut;
+  expect(idCopie).toBeTruthy();
+
+  // Tab 1 closes the dialog and switches to a new project while the PUT stays in flight,
+  // releasing the project lock so tab 2 can delete « Station météo ».
+  await page.keyboard.press('Escape');
+  await expect(dialogue(page)).toHaveCount(0);
+  await bouton(page, 'Nouveau').click();
+  await expect(nomProjet(page)).toHaveText('Sans titre');
+
+  // Second tab deletes the project and its online copies while the PUT is still in flight.
+  const deux = await context.newPage();
+  await deux.goto('/');
+  await expect(code(deux)).toBeVisible();
+  await demanderSuppression(deux);
+  await suppression(deux).getByRole('checkbox').check();
+  await action(suppression(deux), 'Supprimer').click();
+  // Deletion stays pending while tab 1's upload is still in flight (never confirms).
+  await expect(liste(deux).getByRole('status')).toHaveText(T.copiesRestantesEchec(1, false));
+
+  // Release the delayed PUT: the server receives it after tab 2's deletion (201),
+  // but tab 1 re-checks the deletion decision, deletes it immediately and never keeps it.
+  libererPut();
+  await expect.poll(() => statut(page, idCopie)).toBe(410);
+  await expect.poll(() => enBase(page)).toEqual([]);
+
+  // Tab 2's retry now confirms 0 remaining copies.
+  await action(liste(deux), T.reessayerSuppression).click();
+  await expect(liste(deux).getByRole('status')).toHaveText(T.copiesSupprimees);
+  await deux.close();
+});

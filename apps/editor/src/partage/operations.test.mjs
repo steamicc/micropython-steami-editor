@@ -187,8 +187,23 @@ test('the copies of a project: all deleted, or counted and kept for the next try
 
 // --- the sharing of the editor: one sending at a time for a project ---
 
-async function partageDe(client = fauxService(), fabrique = new IDBFactory()) {
-  const partage = creerPartage({ client, ouvrir: () => ouvrirCopies(fabrique) });
+const verrousParBase = new WeakMap();
+
+function locksPour(fabrique) {
+  let locks = verrousParBase.get(fabrique);
+  if (!locks) {
+    locks = fauxLocks();
+    verrousParBase.set(fabrique, locks);
+  }
+  return locks;
+}
+
+async function partageDe(
+  client = fauxService(),
+  fabrique = new IDBFactory(),
+  locks = locksPour(fabrique),
+) {
+  const partage = creerPartage({ client, ouvrir: () => ouvrirCopies(fabrique), locks });
   return { client, partage };
 }
 
@@ -396,7 +411,8 @@ test('copies that the browser could not forget: it is told', async () => {
 
 test('the tab closed while a deletion waits for a sending: offered at the next opening', async () => {
   const fabrique = new IDBFactory();
-  const { client, partage } = await partageDe(fauxService(), fabrique);
+  // Separate locks: the first tab closes abruptly, releasing its locks before the next visit.
+  const { client, partage } = await partageDe(fauxService(), fabrique, fauxLocks());
   let parti;
   const envoye = new Promise((r) => (parti = r));
   client.avant = () => {
@@ -415,12 +431,43 @@ test('the tab closed while a deletion waits for a sending: offered at the next o
   assert.equal(await suivante.restantes(), 1);
 });
 
-test('a project deleted in another tab during the sending: the choice made there holds', async () => {
+function fauxLocks() {
+  const tenus = new Map();
+  return {
+    async request(nom, options, fn) {
+      const opts = typeof options === 'function' ? {} : options;
+      const cb = typeof options === 'function' ? options : fn;
+      if (opts.ifAvailable) {
+        if (tenus.has(nom)) return cb(null);
+        tenus.set(nom, true);
+        try {
+          return await cb({ name: nom });
+        } finally {
+          tenus.delete(nom);
+        }
+      }
+      while (tenus.has(nom)) await tenus.get(nom);
+      let liberer;
+      const promesse = new Promise((r) => (liberer = r));
+      tenus.set(nom, promesse);
+      try {
+        return await cb({ name: nom });
+      } finally {
+        tenus.delete(nom);
+        liberer();
+      }
+    },
+  };
+}
+
+test('a project deleted in another tab during the sending: pending until the upload finishes, never published', async () => {
   for (const avecCopies of [true, false]) {
     const fabrique = new IDBFactory();
+    const locks = fauxLocks();
     const client = fauxService();
-    const un = (await partageDe(client, fabrique)).partage;
-    const deux = (await partageDe(client, fabrique)).partage;
+    const ouvrir = () => ouvrirCopies(fabrique);
+    const un = creerPartage({ client, ouvrir, locks });
+    const deux = creerPartage({ client, ouvrir, locks });
     let liberer;
     let parti;
     const envoye = new Promise((r) => (parti = r));
@@ -431,17 +478,59 @@ test('a project deleted in another tab during the sending: the choice made there
     };
     const envoi = un.creer(projetDe());
     await envoye;
-    await deux.projetSupprime('p1', avecCopies);
+    const bilan = await deux.projetSupprime('p1', avecCopies);
+    // While the upload is still in flight, deletion with copies stays pending
+    // rather than confirming 0 remaining.
+    assert.equal(bilan.restantes, avecCopies ? 1 : 0);
     liberer();
-    await envoi;
-    assert.equal(client.rangees.size, 1);
-    assert.equal(await deux.restantes(), avecCopies ? 1 : 0);
-    if (!avecCopies) assert.deepEqual(await deux.duProjet('p1'), []);
+    const resultat = await envoi;
+    assert.deepEqual(resultat, { code: 'supprimee', reprise: null });
+    // With online deletion, the late 201 copy is deleted immediately on the
+    // server and forgotten locally; without it, it stays online but forgotten.
+    assert.equal(client.rangees.size, avecCopies ? 0 : 1);
+    assert.equal(await deux.restantes(), 0);
+    assert.deepEqual(await deux.duProjet('p1'), []);
     // The project is back (its rescue save) and shared again: an ordinary copy.
-    await deux.creer(projetDe());
-    assert.equal(await deux.restantes(), avecCopies ? 1 : 0);
-    assert.equal((await deux.duProjet('p1')).length, avecCopies ? 2 : 1);
+    const suivant = await deux.creer(projetDe());
+    assert.ok(suivant.copie);
+    assert.equal(await deux.restantes(), 0);
+    assert.equal((await deux.duProjet('p1')).length, 1);
   }
+});
+
+test('a late 201 whose immediate cleanup fails stays pending for retry and never shows a link', async () => {
+  const fabrique = new IDBFactory();
+  const locks = fauxLocks();
+  const client = fauxService();
+  const ouvrir = () => ouvrirCopies(fabrique);
+  const un = creerPartage({ client, ouvrir, locks });
+  const deux = creerPartage({ client, ouvrir, locks });
+  let liberer;
+  let parti;
+  const envoye = new Promise((r) => (parti = r));
+  client.avant = () => {
+    parti();
+    client.avant = async () => {};
+    return new Promise((r) => (liberer = r));
+  };
+  const envoi = un.creer(projetDe());
+  await envoye;
+  const bilan = await deux.projetSupprime('p1', true);
+  assert.equal(bilan.restantes, 1);
+  // Server accepts the PUT (201), then network drops on the cleanup DELETE.
+  const supprimerOriginal = client.supprimer.bind(client);
+  client.supprimer = async () => {
+    throw new ErreurService('reseau');
+  };
+  liberer();
+  const resultat = await envoi;
+  assert.deepEqual(resultat, { code: 'supprimee', reprise: null });
+  assert.equal(client.rangees.size, 1);
+  assert.equal(await deux.restantes(), 1);
+  // Retry once the network is back removes the copy completely.
+  client.supprimer = supprimerOriginal;
+  assert.deepEqual(await deux.supprimerRestantes(), { restantes: 0 });
+  assert.equal(client.rangees.size, 0);
 });
 
 test('a project deleted in another tab before the network request never publishes a copy', async () => {
@@ -460,8 +549,9 @@ test('a project deleted in another tab before the network request never publishe
       lire: lireProjetCompresse,
     };
     const ouvrir = () => ouvrirCopies(fabrique);
-    const un = creerPartageBrut({ client, ouvrir, format: formatLent });
-    const deux = creerPartage({ client, ouvrir });
+    const locks = locksPour(fabrique);
+    const un = creerPartageBrut({ client, ouvrir, format: formatLent, locks });
+    const deux = creerPartage({ client, ouvrir, locks });
 
     const envoi = un.creer(projetDe());
     await pret;
