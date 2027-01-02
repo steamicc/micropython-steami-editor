@@ -15,3 +15,4 @@ apps/editor/public/*.part/
 # The kept downloads of the CI (TELECHARGEMENTS, scripts/telecharger-firmware.mjs).
 .telechargements/
 __pycache__/
+.impeccable/
