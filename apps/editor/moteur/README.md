@@ -1,6 +1,6 @@
 # Engine of the simulator
 
-`micropython.mjs` and `micropython.wasm` are MicroPython v1.29.0 built for the browser (port
+`micropython.mjs` and `micropython.wasm` are MicroPython v1.30.0 built for the browser (port
 `webassembly`), with floats in single precision: the firmware of the board has them so, and
 `0.1 + 0.2` prints `0.3` on both. The npm packages of MicroPython are in double precision.
 

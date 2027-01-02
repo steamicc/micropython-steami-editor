@@ -267,30 +267,31 @@ export const nomSources = (version) => `steami-lib-sources-${version}.zip`;
 
 // The asyncio of the MicroPython of the firmware, that the engine does not have (only its
 // C part, not used): sha256 of its files at the tag.
-const VERSION_MICROPYTHON = 'v1.29.0';
+const VERSION_MICROPYTHON = 'v1.30.0';
 const UASYNCIO = 'uasyncio.py';
 const ASYNCIO = {
-  '__init__.py': '9e4bf4461fa754d77a16a2b3dd04e62d814a4db7a1f079d4e0edd835d9bc35ef',
-  'core.py': '7e20b32417b47c16b149467cbd047dc77184380ca7f5efad75e65e50ed7121a2',
-  'event.py': '5a5f1737ebfd2bd5f8342c21adcc8565cc8316bbcc95d8dbe45bdbb4c90550bc',
-  'funcs.py': 'd6cb8867c71875f44356fd1faf628fc9bf3621bebe1c349cf3fa9595fabdfb5f',
-  'lock.py': '9afba3021a5c586b9b1605b8d4c51a31ba31148da870a2b9431e1c7acc39a3cd',
-  'stream.py': '8d506b5ca027e1196b47b4bfd209e16644241f553ab04b4ea7119dac400d4ee4',
-  'task.py': '46999c6993ea84ab0e813bd9fb417b0bafc8fd00b52daf4062d79fff1576fdde',
+  '__init__.py': '44abec21f55ea191a5ccba9124a5a0b486cf2316ec46b52a2381a3fa7e662fb8',
+  'core.py': '1985c9dde631fb953a7b93c2ebaf0f41ef9e9a685808612a690fef4cf2b55b5b',
+  'event.py': '4d6190d742794dd06c8bb122780eccd7af0ee85d5527694fb29bac727e09349d',
+  'funcs.py': 'cdaaf217dc82ed0661f1fff9727a8c87a19537884bd5e2c6f0955003ec252858',
+  'lock.py': '325f73e2a372daa9447b409e34558ab8d3b57082a5ea74135a80491746e72689',
+  'queue.py': 'f28c961bda93ff83b87ac295b121c56c0be7d904ae239e3e8accb60b5e4b0eab',
+  'stream.py': '47a91f87fe8efe93b664337f05ee7f4fa7aa486c96fe2895cccf16b34026ff5d',
+  'task.py': 'a947d3bef6261aa65b75b7eb3f4ee89ce1f9ab19207102eacd9b99df2aa53a97',
   // The former name of asyncio, a module of its own beside it.
-  [UASYNCIO]: '01f002e26c3f570725f572451425472cced79bc3b36b4165de36430bcfa7ddfd',
+  [UASYNCIO]: 'bcc89eb09b675ccdea0b1b09cf4de268555df2e5a48f51d4bb48a5be382350e6',
 };
 
 export const urlAsyncio = (nom) =>
   `https://raw.githubusercontent.com/micropython/micropython/${VERSION_MICROPYTHON}/extmod/asyncio/${nom}`;
 
-// aioble 0.6.2, frozen in the firmware by require("aioble") of the manifest of the board:
+// aioble 0.6.3, frozen in the firmware by require("aioble") of the manifest of the board:
 // micropython-lib at the commit of the submodule lib/micropython-lib of micropython-steami
 // (stm32-steami-rev1d-final). sha256 of its files.
-const MICROPYTHON_LIB = 'ee4bb8ff139e24c42b739935fbd8ec7c4d061e02';
+const MICROPYTHON_LIB = 'c845f04069c9d80e306242e0a06de2f4dc768371';
 const AIOBLE = {
   '__init__.py': '735eb2f71c857b5f13db3b7f7179e49bfe8438bed42b8e6c89ac796121fe193c',
-  'central.py': '3ffca35829b2ba978b5f72ab785514d2da2d11c7ada2395a021cf76d5dbe8502',
+  'central.py': 'd0c05b2bb9f871c3c25758d46385f9f84496c550421372c953938050183d4ce8',
   'client.py': 'b117e9070d19eed1ffb4728b3c50515b4a7377b9b4d5b116cf9989849b81852c',
   'core.py': '966d147542de50b8d4cbe06671a2a6d0633c0e426083b0ad2d6a888a03569414',
   'device.py': '056708daee94d94d1fbba22566b9cd3591ed002e1325a2baa8d8c922282108a7',
@@ -305,8 +306,8 @@ export const urlAioble = (nom) =>
 
 // sha256 of the files that moteur/construire.sh builds.
 const MOTEUR = {
-  'micropython.mjs': '21d2e8c068fcbb73ef9fbfeff6b3992fe0a133444bcbcde87f8945843cd8994b',
-  'micropython.wasm': '8e17cf2fab13e5c59b0dab9aabc958563bb2daa53bcd114d38602888522dd96d',
+  'micropython.mjs': 'd731c859f2317b6a2554e7252d11a87d99dfe295f16d124263743c4e7f805b3a',
+  'micropython.wasm': '30c87555e19be9e17e15e59152adf616b940c2815276c95b485720ac5a53d6c5',
 };
 
 // The files of the engine: { name: Buffer }.
