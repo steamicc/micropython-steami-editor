@@ -48,7 +48,7 @@ export async function envoyerCopie({ preparee, projet, client, copies, creeLe = 
   const { id, slug, jeton, octets } = preparee;
   const copie = { id, slug, jeton, projet: projet.id, creeLe };
   if (projet.etiquette) copie.nom = projet.etiquette;
-  await garder(copies, { ...copie, etat: 'attente' });
+  await garder(copies, { ...copie, etat: 'attente', issueInconnue: true });
   if (await copies?.choixDe?.(projet.id)) {
     try {
       await copies.oublier(id);
@@ -106,14 +106,15 @@ const MARQUE_ANNULATION = new Uint8Array(29);
 
 // Deletes the copy online, then forgets it. Rejects with the ErreurService, the
 // copy being kept for another try. By default, a copy whose PUT outcome is
-// unknown (`issueInconnue`) does not accept 404 as proof of absence: the client
-// claims and tombstones its id on the service (204/410), or keeps tracking it
-// if that fails.
+// unknown (`issueInconnue` or any waiting `etat: 'attente'` entry, including
+// legacy ones or those left by a crashed tab) does not accept 404 as proof of
+// absence: the client claims and tombstones its id on the service (204/410),
+// or keeps tracking it if that fails.
 export async function supprimerCopie({
   copie,
   client,
   copies,
-  accepterIntrouvable = !copie?.issueInconnue,
+  accepterIntrouvable = !(copie?.issueInconnue || copie?.etat === 'attente'),
 }) {
   try {
     await client.supprimer(copie.id, copie.jeton);

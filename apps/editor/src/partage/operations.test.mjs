@@ -115,7 +115,7 @@ test('the copy is kept as waiting before it is sent, then as online', async () =
   const r = await envoyerCopie({ preparee, projet: projetDe(), client, copies, creeLe: 42 });
   const { id, slug, jeton } = preparee;
   const attendue = { id, slug, jeton, projet: 'p1', creeLe: 42 };
-  assert.deepEqual(pendant, [{ ...attendue, etat: 'attente' }]);
+  assert.deepEqual(pendant, [{ ...attendue, etat: 'attente', issueInconnue: true }]);
   assert.deepEqual(r, { copie: { ...attendue, etat: 'en-ligne' }, gardee: true });
   assert.deepEqual(await copies.duProjet('p1'), [r.copie]);
 });
@@ -648,6 +648,63 @@ test('individual delete and replacement of an unknown-outcome copy tombstone 404
     assert.ok(ok.copie);
     await assert.rejects(() => rangerReel(...argsRetardes), { code: 'supprimee' });
     assert.deepEqual([...client.rangees.keys()], [ok.copie.id]);
+  }
+});
+
+test('crashed sender tab or legacy waiting entry: deletion blocks a delayed PUT with 410', async () => {
+  // 1) Sender tab crashes before PUT finishes (Web Lock released, catch never runs).
+  {
+    const fabrique = new IDBFactory();
+    const client = fauxService();
+    const rangerReel = client.ranger.bind(client);
+    let argsRetardes;
+    let parti;
+    const envoye = new Promise((r) => (parti = r));
+    client.ranger = async (...args) => {
+      argsRetardes = args;
+      parti();
+      return new Promise(() => {});
+    };
+    const ouvrir = () => ouvrirCopies(fabrique);
+    // Separate lock instance models the crashed sender tab whose locks were freed.
+    const un = creerPartage({ client, ouvrir, locks: fauxLocks() });
+    un.creer(projetDe());
+    await envoye;
+
+    // Waiting entry already carries issueInconnue: true before PUT ever resolved.
+    const [attente] = await (await ouvrir()).duProjet('p1');
+    assert.equal(attente.etat, 'attente');
+    assert.equal(attente.issueInconnue, true);
+
+    client.ranger = rangerReel;
+    const deux = creerPartage({ client, ouvrir, locks: fauxLocks() });
+    assert.deepEqual(await deux.projetSupprime('p1', true), { restantes: 0, oubliees: true });
+    assert.deepEqual(await deux.duProjet('p1'), []);
+    await assert.rejects(() => rangerReel(...argsRetardes), { code: 'supprimee' });
+    assert.equal(client.rangees.size, 0);
+  }
+
+  // 2) Legacy waiting entry without `issueInconnue` is still treated as uncertain.
+  {
+    const fabrique = new IDBFactory();
+    const client = fauxService();
+    const preparee = await preparerCopie(projetDe());
+    const base = await ouvrirCopies(fabrique);
+    await base.garder({
+      id: preparee.id,
+      slug: preparee.slug,
+      jeton: preparee.jeton,
+      projet: 'p1',
+      creeLe: 1,
+      etat: 'attente',
+    });
+    const deux = creerPartage({ client, ouvrir: () => ouvrirCopies(fabrique), locks: fauxLocks() });
+    assert.deepEqual(await deux.projetSupprime('p1', true), { restantes: 0, oubliees: true });
+    const empreinteJeton = await empreinte(preparee.jeton);
+    await assert.rejects(() => client.ranger(preparee.id, preparee.octets, empreinteJeton), {
+      code: 'supprimee',
+    });
+    assert.equal(client.rangees.size, 0);
   }
 });
 

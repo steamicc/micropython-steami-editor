@@ -698,3 +698,55 @@ test('individual delete after a lost PUT response tombstones the slot so a delay
   expect(reponse.status()).toBe(410);
   expect(await statut(page, id)).toBe(410);
 });
+
+test('crashed sender tab while PUT is delayed: deletion from another tab blocks the late PUT with 410', async ({
+  context,
+  page,
+}) => {
+  await ouvrir(page);
+  let putCapture = null;
+  let captureFait;
+  const attenteCapture = new Promise((r) => (captureFait = r));
+  await page.route(COPIES, async (route) => {
+    if (route.request().method() === 'PUT') {
+      putCapture = {
+        url: route.request().url(),
+        empreinte: route.request().headers()['x-empreinte-jeton'],
+        corps: route.request().postDataBuffer(),
+      };
+      captureFait();
+      // Hold the PUT without answering until the sender tab closes/crashes.
+      await new Promise(() => {});
+    }
+    await route.continue();
+  });
+
+  await ouvrirDialogue(page);
+  await action(dialogue(page), T.creer).click();
+  await attenteCapture;
+  expect(putCapture).toBeTruthy();
+
+  // Open a second tab, then close the sender tab abruptly (releasing its Web Locks
+  // before any network error handler can run).
+  const deux = await context.newPage();
+  await page.close();
+  await deux.goto('/');
+  await expect(code(deux)).toBeVisible();
+
+  // Second tab deletes the project and its online copies: 404 triggers tombstoning.
+  await demanderSuppression(deux);
+  await suppression(deux).getByRole('checkbox').check();
+  await action(suppression(deux), 'Supprimer').click();
+  await expect(liste(deux).getByRole('status')).toHaveText(T.copiesSupprimees);
+  expect(await enBase(deux)).toEqual([]);
+
+  // The delayed PUT finally reaches the service: rejected with 410 and never readable.
+  const id = putCapture.url.split('/').pop();
+  const reponse = await deux.request.put(putCapture.url, {
+    headers: { 'x-empreinte-jeton': putCapture.empreinte },
+    data: putCapture.corps,
+  });
+  expect(reponse.status()).toBe(410);
+  expect(await statut(deux, id)).toBe(410);
+  await deux.close();
+});
