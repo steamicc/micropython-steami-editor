@@ -386,12 +386,12 @@ test('the addresses, and the engine', async () => {
   assert.equal(nomSources(VERSION), NOM_ZIP);
   assert.equal(
     urlAsyncio('core.py'),
-    'https://raw.githubusercontent.com/micropython/micropython/v1.29.0/extmod/asyncio/core.py',
+    'https://raw.githubusercontent.com/micropython/micropython/v1.30.0/extmod/asyncio/core.py',
   );
   // The micropython-lib of the firmware: the submodule of micropython-steami.
   assert.equal(
     urlAioble('central.py'),
-    'https://raw.githubusercontent.com/micropython/micropython-lib/ee4bb8ff139e24c42b739935fbd8ec7c4d061e02/micropython/bluetooth/aioble/aioble/central.py',
+    'https://raw.githubusercontent.com/micropython/micropython-lib/c845f04069c9d80e306242e0a06de2f4dc768371/micropython/bluetooth/aioble/aioble/central.py',
   );
   const moteur = await lireMoteur();
   assert.deepEqual(Object.keys(moteur), ['micropython.mjs', 'micropython.wasm']);

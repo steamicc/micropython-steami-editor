@@ -436,8 +436,8 @@ test('the loading shows what has come; without the engine, it fails', async ({ p
     const cadre = await ouvrir(page, 'boutons', { url: lent.url });
     await expect(message(cadre)).toHaveText('Chargement du simulateur…');
     const barre = cadre.getByRole('progressbar');
-    // The other file: about a third of the whole.
-    await expect.poll(() => barre.evaluate((e) => e.value)).toBeGreaterThan(0.3);
+    // The other file: between a quarter and two fifths of the whole.
+    await expect.poll(() => barre.evaluate((e) => e.value)).toBeGreaterThan(0.25);
     expect(await barre.evaluate((e) => e.value)).toBeLessThan(0.4);
     await expect.poll(() => lib !== undefined).toBe(true);
     lib.writeHead(404).end();

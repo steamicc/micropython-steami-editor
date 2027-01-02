@@ -382,6 +382,24 @@ print(uasyncio.run(tache()))
   assert.equal(texte, 'faite\n');
 });
 
+test('asyncio.Queue exchanges values between tasks', async () => {
+  const { fin, texte } = await lancer(`import asyncio
+
+async def producteur(file):
+    await file.put('a')
+    await file.put('b')
+
+async def main():
+    file = asyncio.Queue()
+    asyncio.create_task(producteur(file))
+    print(await file.get(), await file.get())
+
+asyncio.run(main())
+`);
+  assert.equal(fin, 'normale', texte);
+  assert.equal(texte, 'a b\n');
+});
+
 test('a task starts at once, however long ago the engine was loaded', async () => {
   const programme = `import asyncio
 from time import ticks_ms, ticks_diff

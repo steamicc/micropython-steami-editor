@@ -7,8 +7,8 @@
 # Another version of MicroPython: see README.md.
 set -euo pipefail
 
-VERSION=v1.29.0
-COMMIT=0fd6c573ea815774668bbb16b8e197c8822368b2
+VERSION=v1.30.0
+COMMIT=f96cd97824d6b037593a27a8a39709ccb8df538b
 IMAGE=emscripten/emsdk:4.0.10@sha256:90b757eb11fa9a0e3ce4d2d9f76d932a56018e4accc37b5a28b2783751e60eb7
 
 ICI=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
