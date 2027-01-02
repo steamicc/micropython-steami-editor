@@ -44,6 +44,11 @@ test('the board and MicroPython', async () => {
   ]);
 });
 
+test('the Jacdac logger can be replaced, as in FizziQ', async () => {
+  const texte = 'import jacdac\njacdac._say = lambda *_: None\n';
+  assert.deepEqual(await banc.analyser(seul(texte)), []);
+});
+
 test('the other files of the project: changed, those of another project, taken away', async () => {
   const texte = 'import mesure\nmesure.lir()\n';
   const inconnu = [['membre', 'lir']];

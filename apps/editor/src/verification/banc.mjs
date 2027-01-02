@@ -30,6 +30,7 @@ export const PETITE_API = {
       },
     },
     bme280: { source: 'lib', classes: { BME280: { methodes: { temperature: [] } } } },
+    jacdac: { source: 'lib' },
   },
 };
 
