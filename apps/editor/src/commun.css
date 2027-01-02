@@ -6,7 +6,7 @@
   --surface: #ffffff;
   --surface-douce: #eef0f3;
   --bordure: #e1e4ea;
-  --bordure-champ: #d5d9e0;
+  --bordure-champ: #7d8592;
   --encre: #15171c;
   --gris: #5b6270;
   /* STeaMi yellow, as on steami.cc and the wiki. On white it only reaches 1.7:1:
@@ -90,7 +90,7 @@ button:focus-visible,
 }
 
 :is(.onglet, .onglet-bas, .onglet-code)[aria-selected='true'] {
-  border-bottom-color: var(--accent);
+  border-bottom-color: var(--accent-texte);
   color: var(--encre);
   font-weight: 500;
 }

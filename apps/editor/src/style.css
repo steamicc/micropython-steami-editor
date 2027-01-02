@@ -200,7 +200,6 @@ body,
   color: #fff;
   font-size: 12px;
   line-height: 1.35;
-  pointer-events: none;
 }
 
 /* A box opened from the bar, placed by Deroulant.jsx. */
@@ -310,7 +309,7 @@ body,
 
 .etat-carte-connectee .etat-carte-point,
 .etat-carte-programme .etat-carte-point {
-  background: #16a34a;
+  background: #15803d;
 }
 
 .etat-carte-connexion,
@@ -323,7 +322,7 @@ body,
 .etat-carte-connexion .etat-carte-point,
 .etat-carte-echange .etat-carte-point,
 .etat-carte-televersement .etat-carte-point {
-  background: #d97706;
+  background: #b45309;
 }
 
 .disposition-boutons {
@@ -459,7 +458,7 @@ body,
 
 .poignee:hover,
 .poignee[data-separator='active'] {
-  background: var(--accent);
+  background: var(--accent-texte);
 }
 
 .poignee:focus-visible {
@@ -1147,7 +1146,7 @@ h2.section-titre {
   width: 100%;
   height: 38px;
   padding: 0 10px;
-  border: 1px solid #8a91a0;
+  border: 1px solid var(--bordure-champ);
   border-radius: 6px;
   background: var(--surface);
   color: var(--encre);
@@ -1183,7 +1182,7 @@ h2.section-titre {
   min-width: 0;
   height: 30px;
   padding: 0 6px;
-  border: 1px solid #8a91a0;
+  border: 1px solid var(--bordure-champ);
   border-radius: 6px;
   background: var(--surface);
   color: var(--encre);
@@ -2336,8 +2335,7 @@ h2.section-titre {
 .question-preparation {
   margin: 12px 0;
   padding: 12px 16px;
-  border: 1px solid var(--bordure);
-  border-left: 4px solid var(--accent);
+  border: 1px solid var(--accent-texte);
   border-radius: 6px;
   background: var(--surface);
 }
@@ -3745,7 +3743,7 @@ li.signal-trame {
 }
 
 #bulles-code .cm-tooltip {
-  border: 1px solid #8a91a0;
+  border: 1px solid var(--bordure-champ);
   border-radius: 6px;
   background: var(--surface);
   color: var(--encre);
