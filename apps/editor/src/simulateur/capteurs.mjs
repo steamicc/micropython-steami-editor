@@ -37,22 +37,103 @@ export const CLASSES_DU_PILOTE = Object.freeze({
 export const cranDe = (crans, valeur) =>
   crans.reduce((r, v, i) => (Math.abs(v - valeur) < Math.abs(crans[r] - valeur) ? i : r), 0);
 
+export const GROUPES_CAPTEURS = Object.freeze(['ambiance', 'mouvement', 'alimentation']);
+
 export const CAPTEURS = Object.freeze([
-  { id: 'temperature', classes: ['Temperature'], min: -10, max: 50, pas: 0.1, ...T.temperature },
-  { id: 'humidite', classes: ['Humidity'], min: 0, max: 100, pas: 1, ...T.humidite },
-  { id: 'pression', classes: ['Pressure'], min: 950, max: 1050, pas: 1, ...T.pression },
-  { id: 'cap', classes: [...CHAMP, 'Gyroscope'], min: 0, max: 359, pas: 1, ...T.cap },
-  { id: 'tangage', classes: [...MOUVEMENT, ...CHAMP], min: -180, max: 180, pas: 1, ...T.tangage },
-  { id: 'roulis', classes: [...MOUVEMENT, ...CHAMP], min: -90, max: 90, pas: 1, ...T.roulis },
-  { id: 'aimant', classes: CHAMP, crans: CRANS_AIMANT, ...T.aimant },
-  { id: 'distance', classes: DISTANCE, min: 0, max: DISTANCE_MAX, pas: 10, ...T.distance },
-  { id: 'batterie', classes: ['Battery'], min: 0, max: 100, pas: 1, ...T.batterie },
+  {
+    id: 'temperature',
+    groupe: 'ambiance',
+    classes: ['Temperature'],
+    min: -10,
+    max: 50,
+    pas: 0.1,
+    ...T.temperature,
+  },
+  {
+    id: 'humidite',
+    groupe: 'ambiance',
+    classes: ['Humidity'],
+    min: 0,
+    max: 100,
+    pas: 1,
+    ...T.humidite,
+  },
+  {
+    id: 'pression',
+    groupe: 'ambiance',
+    classes: ['Pressure'],
+    min: 950,
+    max: 1050,
+    pas: 1,
+    ...T.pression,
+  },
+  {
+    id: 'cap',
+    groupe: 'mouvement',
+    classes: [...CHAMP, 'Gyroscope'],
+    min: 0,
+    max: 359,
+    pas: 1,
+    ...T.cap,
+  },
+  {
+    id: 'tangage',
+    groupe: 'mouvement',
+    classes: [...MOUVEMENT, ...CHAMP],
+    min: -180,
+    max: 180,
+    pas: 1,
+    ...T.tangage,
+  },
+  {
+    id: 'roulis',
+    groupe: 'mouvement',
+    classes: [...MOUVEMENT, ...CHAMP],
+    min: -90,
+    max: 90,
+    pas: 1,
+    ...T.roulis,
+  },
+  {
+    id: 'aimant',
+    groupe: 'mouvement',
+    classes: CHAMP,
+    crans: CRANS_AIMANT,
+    ...T.aimant,
+  },
+  {
+    id: 'distance',
+    groupe: 'ambiance',
+    classes: DISTANCE,
+    min: 0,
+    max: DISTANCE_MAX,
+    pas: 10,
+    ...T.distance,
+  },
+  {
+    id: 'batterie',
+    groupe: 'alimentation',
+    classes: ['Battery'],
+    min: 0,
+    max: 100,
+    pas: 1,
+    ...T.batterie,
+  },
   // The sound of the room, a tone: the buzzer of the board and a clap add to it.
-  { id: 'son', classes: MICRO, min: 30, max: 110, pas: 1, ...T.son },
-  { id: 'frequenceSon', classes: MICRO, min: 50, max: 4000, pas: 10, ...T.frequenceSon },
+  { id: 'son', groupe: 'ambiance', classes: MICRO, min: 30, max: 110, pas: 1, ...T.son },
+  {
+    id: 'frequenceSon',
+    groupe: 'ambiance',
+    classes: MICRO,
+    min: 50,
+    max: 4000,
+    pas: 10,
+    ...T.frequenceSon,
+  },
   // Screen down, then up again.
   {
     id: 'retourner',
+    groupe: 'mouvement',
     classes: [...MOUVEMENT, ...CHAMP],
     bascule: { capteur: 'tangage', valeurs: [0, 180] },
     ...T.retourner,
@@ -60,23 +141,33 @@ export const CAPTEURS = Object.freeze([
   // The USB cable: the battery charges.
   {
     id: 'enCharge',
+    groupe: 'alimentation',
     classes: ['Battery'],
     bascule: { capteur: 'enCharge', valeurs: [0, 1] },
     ...T.enCharge,
   },
   // For the calibrations of the compass.
-  { id: 'tourner', classes: CHAMP, action: true, ...T.tourner },
-  { id: 'secousse', classes: MOUVEMENT, action: true, ...T.secousse },
-  { id: 'chute', classes: ['Accelerometer'], action: true, ...T.chute },
-  { id: 'claquement', classes: MICRO, action: true, ...T.claquement },
+  { id: 'tourner', groupe: 'mouvement', classes: CHAMP, action: true, ...T.tourner },
+  { id: 'secousse', groupe: 'mouvement', classes: MOUVEMENT, action: true, ...T.secousse },
+  { id: 'chute', groupe: 'mouvement', classes: ['Accelerometer'], action: true, ...T.chute },
+  { id: 'claquement', groupe: 'ambiance', classes: MICRO, action: true, ...T.claquement },
   // The crocodile pads, wired to GND or not.
   ...['P24', 'P25', 'P28', 'P29'].map((pad) => ({
     id: `masse${pad}`,
+    groupe: 'alimentation',
     classes: ['Pad'],
     bascule: { capteur: `masse${pad}`, valeurs: [0, 1] },
     ...T[`masse${pad}`],
   })),
 ]);
+
+// Group secondary sensors by usage, omitting any empty group.
+export const grouperCapteurs = (capteurs) =>
+  GROUPES_CAPTEURS.map((id) => ({
+    id,
+    nom: TEXTES.simulateurGroupesCapteurs[id],
+    capteurs: capteurs.filter((c) => c.groupe === id),
+  })).filter((g) => g.capteurs.length > 0);
 
 // The settings of a pin of the edge connector that the program uses (BORD of broches.mjs),
 // as those above: its voltage when it reads it with machine.ADC, a wire to GND when it is

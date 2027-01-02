@@ -75,11 +75,13 @@ export function PanneauSimulateur({
   );
   return (
     <section className="simulateur" aria-label={TEXTES.ongletSimulateur}>
-      {!enBas && (
+      {!enBas ? (
         <div className="simu-titre">
           <h2>{TEXTES.ongletSimulateur}</h2>
           {boutonSon}
         </div>
+      ) : (
+        <h2 className="sr-seul">{TEXTES.ongletSimulateur}</h2>
       )}
       {enBas && outils && createPortal(boutonSon, outils)}
       <div className={`simu-corps ${enBas ? 'simu-corps-bas' : ''}`}>
