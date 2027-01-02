@@ -28,12 +28,16 @@ export const Console = memo(function Console({
   sortie,
   traceback,
 }) {
-  const [cache, setCache] = useState(false);
+  const [defilement, setDefilement] = useState({ suivi: true, cache: false });
   const changerEtatDefilement = useCallback(
-    ({ cache: nouveauCache }) => setCache(nouveauCache || false),
+    (suivant) =>
+      setDefilement((avant) =>
+        avant.suivi === suivant.suivi && avant.cache === suivant.cache ? avant : suivant,
+      ),
     [],
   );
   const vide = !sortie && !traceback;
+  const cache = !vide && !defilement.suivi && (enCours || defilement.cache);
   // On the row of the tabs (PanneauBas), not above the output.
   const outils = useContext(OutilsOnglet);
   const entete = (

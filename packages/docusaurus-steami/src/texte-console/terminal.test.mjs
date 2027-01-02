@@ -12,6 +12,13 @@ test('a bounded journal appends the tail after its beginning is trimmed', () => 
   assert.equal(differenceTerminal(ancien, nouveau), '\nsuite');
 });
 
+test('an erased ASCII suffix is sent as terminal control characters', () => {
+  assert.equal(
+    differenceTerminal('>>> for i in range(2):\n...     ', '>>> for i in range(2):\n... '),
+    '\b'.repeat(4) + '\u001b[K',
+  );
+});
+
 test('a replaced journal asks for a complete terminal refresh', () => {
   assert.equal(differenceTerminal('ancienne sortie\n', 'autre sortie\n'), null);
 });

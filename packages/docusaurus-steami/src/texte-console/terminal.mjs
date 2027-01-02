@@ -7,6 +7,10 @@ export function sortieErreur(texte, erreur) {
 // tail is the new beginning and only the unseen tail must be appended.
 export function differenceTerminal(ancien, nouveau) {
   if (nouveau.startsWith(ancien)) return nouveau.slice(ancien.length);
+  if (ancien.startsWith(nouveau)) {
+    const retire = ancien.slice(nouveau.length);
+    if (/^[\x20-\x7e]*$/.test(retire)) return `\b`.repeat(retire.length) + '\u001b[K';
+  }
 
   for (const taille of [256, 64, 16, 4]) {
     if (nouveau.length < taille || ancien.length < taille) continue;

@@ -1,3 +1,10 @@
+import {
+  attendreFragmentConsole,
+  attendreTexteConsole,
+  lignesRendues,
+  positionConsole,
+  texteRendu,
+} from './consoleTerminal.mjs';
 import { expect, test } from '@playwright/test';
 import { unzipSync } from 'fflate';
 import { readFile, stat } from 'node:fs/promises';
@@ -153,7 +160,7 @@ test('the output stays when the console is hidden then shown', async ({ page }) 
   await ouvrir(page);
   await ecrire(page, "print('bonjour °')");
   await bouton(page, 'Essayer').click();
-  await expect(sortie(page)).toHaveText('bonjour °\n', { useInnerText: false });
+  await attendreTexteConsole(sortie(page), 'bonjour °\n');
   await expect(page.getByText('Programme terminé.')).toBeVisible();
   await expect(pastille(page)).toHaveText('Carte connectée');
 
@@ -285,15 +292,13 @@ test('a short confirmation closes after its delay while a program prints', async
 });
 
 test('Effacer empties the console while the program runs', async ({ page }) => {
-  await installerFausseCarte(page);
-  await ouvrir(page);
-  await ecrire(page, "while True: print('tour')");
-  await bouton(page, 'Essayer').click();
-  const lignes = async () => (await sortie(page).textContent()).split('\n').length;
-  await expect.poll(lignes).toBeGreaterThan(30);
+  await lancerBoucle(page);
   await bouton(page, 'Effacer la console').click();
-  expect(await lignes()).toBeLessThan(20);
-  await expect(sortie(page)).toContainText('tour');
+  await expect(lignesRendues(sortie(page))).not.toContainText('ligne avant 79');
+  await page.evaluate(() => window.__carte.imprimer('ligne après effacement\r\n'));
+  await expect(lignesRendues(sortie(page))).toContainText('ligne après effacement');
+  await hautDeConsole(page);
+  await expect(lignesRendues(sortie(page))).not.toContainText('ligne avant');
 });
 
 test('a Python error is shown after the output', async ({ page }) => {
@@ -552,16 +557,16 @@ test('scrolled up, the output stays still; back down, it follows again', async (
   await ouvrir(page);
   await ecrire(page, "while True: print('tour')");
   await bouton(page, 'Essayer').click();
-  const lignes = async () => (await sortie(page).textContent()).split('\n').length;
+  const lignes = () => nbLignes(page);
   await expect.poll(lignes).toBeGreaterThan(40);
-  await sortie(page).evaluate((el) => (el.scrollTop = 0));
+  await hautDeConsole(page);
   await expect(page.getByText(/affichage en pause/)).toBeVisible();
-  const avant = await lignes();
+  const avant = await texteRendu(sortie(page));
   await page.waitForTimeout(300);
-  expect(await lignes()).toBe(avant);
-  await sortie(page).evaluate((el) => (el.scrollTop = el.scrollHeight));
+  expect(await texteRendu(sortie(page))).toBe(avant);
+  await toucheConsole(page, 'End');
   await expect(page.getByText(/affichage en pause/)).toHaveCount(0);
-  await expect.poll(lignes).toBeGreaterThan(avant);
+  await expect.poll(() => texteRendu(sortie(page))).not.toBe(avant);
 });
 
 // Written again as a whole at each frame, a long output delays the reading of the port on a slow
@@ -584,7 +589,7 @@ test('a full console only writes the lines that are new', async ({ page }) => {
   // In pieces: the simulated board does not take it all at once.
   for (let n = 0; n < 3000; n += 100) await imprimer(n, n + 100);
   await expect(sortie(page)).toContainText('mesure 2999');
-  await sortie(page).evaluate((el) => {
+  await lignesRendues(sortie(page)).evaluate((el) => {
     window.ecrits = 0;
     window.images = 0;
     new MutationObserver((changements) => {
@@ -607,7 +612,7 @@ test('a console that gets smaller keeps following the output', async ({ page }) 
   await ouvrir(page);
   await ecrire(page, "while True: print('tour')");
   await bouton(page, 'Essayer').click();
-  const lignes = async () => (await sortie(page).textContent()).split('\n').length;
+  const lignes = () => nbLignes(page);
   await expect.poll(lignes).toBeGreaterThan(30);
   for (const height of [560, 800, 600]) {
     await page.setViewportSize({ width: 1280, height });
@@ -639,14 +644,15 @@ for (const [nom, [monter, descendre]] of Object.entries(GESTES)) {
     await sortie(page).click();
     await monter(page);
     await expect(page.getByText(PAUSE)).toBeVisible();
-    await expect.poll(() => ecartAuBas(page)).toBeGreaterThan(50);
-    const avant = await nbLignes(page);
+    await expect.poll(() => ecartAuBas(page)).toBeGreaterThan(0);
+    const avant = await texteRendu(sortie(page));
     await page.waitForTimeout(300);
-    expect(await nbLignes(page)).toBe(avant);
-    expect(await ecartAuBas(page)).toBeGreaterThan(50);
+    expect(await texteRendu(sortie(page))).toBe(avant);
+    expect(await ecartAuBas(page)).toBeGreaterThan(0);
     await descendre(page);
     await expect(page.getByText(PAUSE)).toHaveCount(0);
-    await expect.poll(() => nbLignes(page)).toBeGreaterThan(avant);
+    await page.evaluate(() => window.__carte.imprimer('après reprise\r\n'));
+    await expect(lignesRendues(sortie(page))).toContainText('après reprise');
   });
 }
 
@@ -675,48 +681,62 @@ for (const touches of ['Shift+ArrowUp', 'Shift+Home']) {
     await sortie(page).click();
     await page.keyboard.press(touches);
     await page.waitForTimeout(600);
-    const horsDeVue = (await ecartAuBas(page)) > 8;
+    const horsDeVue = (await ecartAuBas(page)) > 0;
     await expect(page.getByText(PAUSE)).toHaveCount(horsDeVue ? 1 : 0);
-    const avant = await nbLignes(page);
-    await page.waitForTimeout(300);
-    expect((await nbLignes(page)) > avant).toBe(!horsDeVue);
+    const avant = await texteRendu(sortie(page));
+    await page.evaluate(() => window.__carte.imprimer('après raccourci\r\n'));
+    if (horsDeVue) {
+      await expect(lignesRendues(sortie(page))).not.toContainText('après raccourci');
+      expect(await texteRendu(sortie(page))).toBe(avant);
+    } else {
+      await expect(lignesRendues(sortie(page))).toContainText('après raccourci');
+    }
   });
 }
 
 test('paused, a console made large enough to show its end follows again', async ({ page }) => {
   await lancerBoucle(page);
-  await sortie(page).evaluate((el) => (el.scrollTop = el.scrollHeight - el.clientHeight - 60));
+  await toucheConsole(page, 'ArrowUp');
   await expect(page.getByText(PAUSE)).toBeVisible();
   const b = await page.locator('.poignee-horizontale').boundingBox();
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   await page.mouse.down();
-  await page.mouse.move(b.x + b.width / 2, b.y - 120, { steps: 8 });
+  await page.mouse.move(b.x + b.width / 2, b.y - 240, { steps: 8 });
   await page.mouse.up();
   await expect(page.getByText(PAUSE)).toHaveCount(0);
 });
 
 // A program that prints without end, the reader being back at its first lines.
 const PAUSE = /affichage en pause/;
-const hautDeConsole = (page) => sortie(page).evaluate((el) => (el.scrollTop = 0));
-const ecartAuBas = (page) =>
-  sortie(page).evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
-const nbLignes = async (page) => (await sortie(page).textContent()).split('\n').length;
+const toucheConsole = (page, touche) => sortie(page).press(touche);
+const hautDeConsole = (page) => toucheConsole(page, 'Home');
+const ecartAuBas = async (page) => {
+  const { derniere, total } = await positionConsole(sortie(page));
+  return total - derniere;
+};
+const nbLignes = async (page) => (await positionConsole(sortie(page))).total;
 
 async function lancerBoucle(page) {
   await installerFausseCarte(page);
   await ouvrir(page);
   await ecrire(page, "while True: print('tour')");
   await bouton(page, 'Essayer').click();
-  await expect.poll(() => nbLignes(page)).toBeGreaterThan(40);
+  await expect(lignesRendues(sortie(page))).toContainText('tour');
+  await page.evaluate(() => {
+    window.__carte.imprimer(Array.from({ length: 80 }, (_, i) => `ligne avant ${i}\r\n`).join(''));
+  });
+  await expect(lignesRendues(sortie(page))).toContainText('ligne avant 79');
 }
 
 test('an error that comes during the pause ends it: the trace is in sight', async ({ page }) => {
   await lancerBoucle(page);
   await hautDeConsole(page);
   await expect(page.getByText(PAUSE)).toBeVisible();
-  await page.evaluate(() => window.__carte.echouer());
-  await expect(page.getByText(/lire le message dans la console/)).toBeVisible();
-  await expect(sortie(page).getByText(/ZeroDivisionError: divide by zero/)).toBeInViewport();
+  await expect.poll(() => page.evaluate(() => window.__carte.echouer())).toBe(true);
+  await expect(page.getByText(/lire le message dans la console/)).toBeVisible({ timeout: 15_000 });
+  await attendreFragmentConsole(sortie(page), 'ZeroDivisionError: divide by zero', {
+    timeout: 15_000,
+  });
   await expect.poll(() => ecartAuBas(page)).toBeLessThanOrEqual(1);
   await expect(page.getByText(PAUSE)).toHaveCount(0);
 });
@@ -727,34 +747,37 @@ test('stopped during the pause: it stays, and says so until the reader is back d
   await lancerBoucle(page);
   await hautDeConsole(page);
   await expect(page.getByText(PAUSE)).toBeVisible();
-  const figees = await nbLignes(page);
+  const figees = await texteRendu(sortie(page));
   await bouton(page, 'Arrêter').click();
   await expect(page.getByText('Programme arrêté.')).toBeVisible();
   await expect(page.getByText(PAUSE)).toBeVisible();
-  expect(await nbLignes(page)).toBe(figees);
-  expect(await sortie(page).evaluate((el) => el.scrollTop)).toBe(0);
+  expect(await texteRendu(sortie(page))).toBe(figees);
+  await expect.poll(async () => (await positionConsole(sortie(page))).premiere).toBe(1);
 
-  await sortie(page).evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await toucheConsole(page, 'End');
   await expect(page.getByText(PAUSE)).toHaveCount(0);
-  await expect.poll(() => nbLignes(page)).toBeGreaterThan(figees);
+  await expect.poll(() => texteRendu(sortie(page))).not.toBe(figees);
   await expect.poll(() => ecartAuBas(page)).toBeLessThanOrEqual(1);
 });
 
 test('after the end, the reader can go up and read again, with no pause shown', async ({
   page,
 }) => {
-  await lancerBoucle(page);
-  await page.evaluate(() => window.__carte.echouer());
-  const trace = sortie(page).getByText(/ZeroDivisionError/);
-  await expect(trace).toBeInViewport();
-  // Two steps: neither brings the view back to the trace.
-  for (const reste of [60, 0]) {
-    await sortie(page).evaluate((el, y) => (el.scrollTop = y), reste);
-    await page.waitForTimeout(150);
-    expect(await sortie(page).evaluate((el) => el.scrollTop)).toBe(reste);
-  }
-  await expect(trace).not.toBeInViewport();
-  await expect(trace).toHaveCount(1);
+  await installerFausseCarte(page);
+  await ouvrir(page);
+  await ecrire(page, `${"print('ligne')\n".repeat(80)}1/0`);
+  await bouton(page, 'Essayer').click();
+  const trace = lignesRendues(sortie(page)).getByText(/ZeroDivisionError/);
+  await expect(trace).toContainText('ZeroDivisionError', { timeout: 15_000 });
+  await expect.poll(() => ecartAuBas(page), { timeout: 15_000 }).toBeLessThanOrEqual(1);
+  // The trace leaves the viewport, and the reader can return to it.
+  await toucheConsole(page, 'PageUp');
+  await hautDeConsole(page);
+  await expect.poll(async () => (await positionConsole(sortie(page))).premiere).toBe(1);
+  await expect(trace).toHaveCount(0);
+  await toucheConsole(page, 'End');
+  await expect.poll(() => ecartAuBas(page)).toBeLessThanOrEqual(1);
+  await expect(trace).toContainText('ZeroDivisionError');
   await expect(page.getByText(PAUSE)).toHaveCount(0);
 });
 
@@ -872,12 +895,12 @@ test('Essayer with a data file reads the one of the project, not the one of the 
     { nom: 'donnees.csv', contenu: 'projet' },
   ]);
   await bouton(page, 'Essayer').click();
-  await expect(sortie(page)).toHaveText('projet\n', { useInnerText: false });
+  await attendreTexteConsole(sortie(page), 'projet\n');
   await bouton(page, TEXTES.carteLire).click();
   await expect(page.locator('.fichier-carte')).toHaveCount(1);
   expect(await page.evaluate(() => window.__carte.dossier())).toBe('/flash');
   // No data file: as before, the one of the board.
   await ouvrir([{ nom: 'main.py', contenu: code }]);
   await bouton(page, 'Essayer').click();
-  await expect(sortie(page)).toHaveText('carte\n', { useInnerText: false });
+  await attendreTexteConsole(sortie(page), 'carte\n');
 });

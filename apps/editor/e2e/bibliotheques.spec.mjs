@@ -1,3 +1,4 @@
+import { attendreTexteConsole, lignesRendues } from './consoleTerminal.mjs';
 // Essayer and Envoyer with a program that imports a library of the site (Jacdac):
 // its install on the simulated board, from the files really served.
 import { expect, test } from '@playwright/test';
@@ -81,7 +82,7 @@ test('Essayer installs, then runs; the second run writes nothing and says nothin
   await expect(pastille(page)).toHaveText(TEXTES.etatsCarte.echange);
   await expect(bouton(page, TEXTES.essayer)).toBeDisabled();
   await attendreInstallation(page);
-  await expect(sortie(page)).toHaveText('modules\n', { useInnerText: false });
+  await attendreTexteConsole(sortie(page), 'modules\n');
   await expect(messages(page)).toContainText(TEXTES.programmeTermine);
   expect(await installes(page)).toEqual(jacdac);
   // In /flash/lib only.
@@ -125,7 +126,7 @@ test('Envoyer installs too: the program starts on its own', async ({ page }) => 
   await remplir(page, PROGRAMME);
   await bouton(page, TEXTES.envoyer).click();
   await attendreInstallation(page);
-  await expect(sortie(page)).toHaveText('modules\n', { useInnerText: false });
+  await attendreTexteConsole(sortie(page), 'modules\n');
   await expect(messages(page)).toContainText(TEXTES.programmeTermine);
   expect(await messagesVus(page)).toContain(INSTALLATION);
   expect((await journal(page)).ecritures).toEqual([
@@ -149,7 +150,7 @@ test('a project with its own jacdac.py installs nothing', async ({ page }) => {
   await saisir(page.getByRole('textbox', { name: TEXTES.nomDuFichier }), 'jacdac.py');
   await page.keyboard.press('Enter');
   await bouton(page, TEXTES.essayer).click();
-  await expect(sortie(page)).toHaveText('modules\n', { useInnerText: false });
+  await attendreTexteConsole(sortie(page), 'modules\n');
   await bouton(page, TEXTES.envoyer).click();
   await expect.poll(async () => (await journal(page)).demarrages).toBe(1);
   await expect(messages(page)).toContainText(TEXTES.programmeTermine);
@@ -177,7 +178,7 @@ for (const [action, annule, interrompu] of [
     await page.evaluate(() => window.__carte.changer({ dureeEcriture: 0 }));
     await bouton(page, action).click();
     await attendreInstallation(page);
-    await expect(sortie(page)).toHaveText('modules\n', { useInnerText: false });
+    await attendreTexteConsole(sortie(page), 'modules\n');
     expect((await installes(page)).sort()).toEqual([...jacdac].sort());
   });
 
@@ -201,7 +202,7 @@ for (const [action, annule, interrompu] of [
     await ouvrir(page);
     await remplir(page, "print('simple')");
     await bouton(page, action).click();
-    await expect(sortie(page)).toHaveText('simple\n', { useInnerText: false });
+    await attendreTexteConsole(sortie(page), 'simple\n');
     await expect(messages(page)).toContainText(TEXTES.programmeTermine);
     const avant = await journal(page);
 
@@ -214,7 +215,7 @@ for (const [action, annule, interrompu] of [
     coupe = false;
     await bouton(page, action).click();
     await attendreInstallation(page);
-    await expect(sortie(page)).toHaveText('modules\n', { useInnerText: false });
+    await attendreTexteConsole(sortie(page), 'modules\n');
     expect(await installes(page)).toEqual(jacdac);
   });
 
@@ -229,7 +230,7 @@ for (const [action, annule, interrompu] of [
     await page.evaluate(() => window.__carte.changer({ placeFlash: 200_000 }));
     await bouton(page, action).click();
     await attendreInstallation(page);
-    await expect(sortie(page)).toHaveText('modules\n', { useInnerText: false });
+    await attendreTexteConsole(sortie(page), 'modules\n');
   });
 
   test(`${action}: unplugged during the install, then it completes`, async ({ page }) => {
@@ -249,7 +250,7 @@ for (const [action, annule, interrompu] of [
     await choisirCarte(page);
     await bouton(page, action).click();
     await attendreInstallation(page);
-    await expect(sortie(page)).toHaveText('modules\n', { useInnerText: false });
+    await attendreTexteConsole(sortie(page), 'modules\n');
     expect((await installes(page)).sort()).toEqual([...jacdac].sort());
   });
 
@@ -260,7 +261,7 @@ for (const [action, annule, interrompu] of [
     const question = page.getByRole('dialog', { name: TEXTES.installationTitre });
     await question.getByRole('button', { name: /^Installer MicroPython/ }).click();
     // The simulated flash and the ten files: longer than the usual limit under load.
-    await expect(sortie(page)).toHaveText('modules\n', { useInnerText: false, timeout: 20_000 });
+    await attendreTexteConsole(sortie(page), 'modules\n', { timeout: 20_000 });
     expect((await journal(page)).flashs).toHaveLength(1);
     expect(await installes(page)).toEqual(jacdac);
   });
@@ -321,7 +322,7 @@ test('a Jacdac example: tried from its preview, then from the project opened', a
   await attendreInstallation(page);
   await expect.poll(async () => (await journal(page)).codes.length).toBe(1);
   expect(await installes(page)).toEqual(jacdac);
-  await expect(page.locator('.console-erreur')).toHaveCount(0);
+  await expect(lignesRendues(sortie(page))).not.toContainText(/Traceback|Error:/);
   const arreter = bouton(page, TEXTES.arreter);
   if (await arreter.isEnabled()) await arreter.click();
 

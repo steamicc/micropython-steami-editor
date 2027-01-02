@@ -26,3 +26,12 @@
 .texte-console-terminal .xterm-rows {
   font-variant-ligatures: none;
 }
+
+.texte-console-surface {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.texte-console-terminal[data-rempli='true'] .texte-console-surface {
+  height: 100%;
+}

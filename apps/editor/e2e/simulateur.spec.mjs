@@ -1,3 +1,8 @@
+import {
+  attendreFragmentConsole,
+  attendreTexteConsole,
+  lignesRendues,
+} from './consoleTerminal.mjs';
 // The simulated board with the real engine and the real library, as a student uses it. A
 // slow machine takes seconds to load the engine: every check waits for a state.
 import { readFileSync } from 'node:fs';
@@ -215,7 +220,7 @@ test('a line typed in the console runs on the simulated board', async ({ page })
   // Before any program.
   await expect(champ).toBeEditable(CHARGEMENT);
   await taper('20 + 22');
-  await expect(sortie(page)).toHaveText('>>> 20 + 22\n42\n', { useInnerText: false });
+  await attendreTexteConsole(sortie(page), '>>> 20 + 22\n42\n');
 
   await essayer(page);
   await expect(sortie(page)).toContainText('go', CHARGEMENT);
@@ -226,7 +231,7 @@ test('a line typed in the console runs on the simulated board', async ({ page })
   await bouton(page, TEXTES.arreter).click();
   await expect(champ).toBeEditable();
   await taper('x + 1');
-  await expect(sortie(page)).toHaveText('go\n>>> x + 1\n42\n', { useInnerText: false });
+  await attendreTexteConsole(sortie(page), 'go\n>>> x + 1\n42\n');
   await taper('from steami import Led; Led().on(Led.RED)');
   await expect(led(page)).toHaveAttribute('data-couleur', 'rouge');
   // Lit a little before the line ends, and the next one is refused until then.
@@ -238,9 +243,7 @@ test('a line typed in the console runs on the simulated board', async ({ page })
   await expect(champ).toHaveValue('    ');
   await taper('    print(i)');
   await taper('');
-  await expect(sortie(page)).toContainText('...     print(i)\n... \n0\n1\n', {
-    useInnerText: false,
-  });
+  await attendreFragmentConsole(sortie(page), '...     print(i)\n...\n0\n1\n');
 
   // A line without end is stopped by Ctrl-C, even when its engine must go with it.
   await taper('while True: pass');
@@ -262,9 +265,7 @@ test('input(): the program waits for the answer typed under the console', async 
   await expect(champ).toHaveAttribute('placeholder', TEXTES.saisieAide.entree);
   await champ.fill('Zoé');
   await champ.press('Enter');
-  await expect(sortie(page)).toHaveText('Nom ? Zoé\nBonjour Zoé\nEncore ? ', {
-    useInnerText: false,
-  });
+  await attendreTexteConsole(sortie(page), 'Nom ? Zoé\nBonjour Zoé\nEncore ? ');
   await expect(champ).toHaveValue('');
   await expect(champ).toBeFocused();
 
@@ -433,7 +434,7 @@ test('an error names its line, and the student goes to it', async ({ page }) => 
   await onglet(page, TEXTES.ongletCourbes).click();
   await essayer(page);
   await expect(page.locator('.erreur-titre')).toHaveText(TEXTES.erreurs.zero.titre, CHARGEMENT);
-  await expect(page.locator('.console-erreur')).toContainText('ZeroDivisionError');
+  await expect(lignesRendues(sortie(page))).toContainText('ZeroDivisionError');
   await bouton(page, TEXTES.erreurVoir('main.py', 3)).click();
   await expect(page.locator('.cm-content')).toBeFocused();
 });
@@ -736,7 +737,7 @@ while True:
   await reglage(page, aimant.nom).fill('0');
   // Turned in every direction: the screen looks down at times, z changes sign.
   await bouton(page, tourner.nom).click();
-  await expect(sortie(page)).toContainText(/\n[A-Z]+ -\d/);
+  await attendreFragmentConsole(sortie(page), /\n[A-Z]+ -\d/);
   // Held again: the board stops turning.
   await reglage(page, cap.nom).fill('180');
   await expect(sortie(page)).toContainText('S 43');
@@ -796,7 +797,7 @@ while True:
   await expect(reglage(page, frequenceSon.nom)).toHaveAttribute('aria-valuetext', '880 Hz');
   await expect(sortie(page)).toContainText('75 880.0 0');
   await bouton(page, claquement.nom).click();
-  await expect(sortie(page)).toContainText(/75 880\.0 [1-3]\n/);
+  await attendreFragmentConsole(sortie(page), /75 880\.0 [1-3](?:\n|$)/);
 });
 
 test('the pins: a voltage on P2, a wire from P1 to GND, the PWM of P10 and a pad', async ({
@@ -1032,14 +1033,14 @@ while True:
   await ouvrir(page, { programme: PROGRAMME });
   await essayer(page);
   const appuyer = bouton(page, J.appuyer.nom('Keycap Button'));
-  await expect(sortie(page)).toContainText(/libre\s*$/, CHARGEMENT);
+  await attendreFragmentConsole(sortie(page), /libre\s*$/, CHARGEMENT);
   const relache = async () => {
     await expect(appuyer).toHaveAttribute('aria-pressed', 'false');
-    await expect(sortie(page)).toContainText(/tenu\s+libre\s*$/);
+    await attendreFragmentConsole(sortie(page), /tenu\s+libre\s*$/);
   };
   const tenu = async () => {
     await expect(appuyer).toHaveAttribute('aria-pressed', 'true');
-    await expect(sortie(page)).toContainText(/tenu\s*$/);
+    await attendreFragmentConsole(sortie(page), /tenu\s*$/);
   };
 
   await appuyer.focus();
@@ -1075,7 +1076,7 @@ while True:
   await remplir(page, PROGRAMME);
   await essayer(page);
   await expect(appuyer).toHaveAttribute('aria-pressed', 'false', CHARGEMENT);
-  await expect(sortie(page)).toHaveText(/^\s*libre\s*$/, CHARGEMENT);
+  await expect(lignesRendues(sortie(page))).toHaveText(/^\s*libre\s*$/, CHARGEMENT);
 });
 
 // Wherever a module lives, in the engine or in the page: its row does not move the others.

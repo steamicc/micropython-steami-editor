@@ -1,4 +1,4 @@
-import React, { forwardRef, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { forwardRef, useLayoutEffect, useRef } from 'react';
 import { FitAddon } from '@xterm/addon-fit';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { Terminal } from '@xterm/xterm';
@@ -6,7 +6,7 @@ import { differenceTerminal, sortieErreur } from './terminal.mjs';
 import './styles.css';
 
 const LIGNES_AUTO = 12;
-const BARRE_DEFILEMENT_PX = 12;
+const MARGE_MOLETTE_PX = 8;
 
 function valeurPx(valeur, repli) {
   const nombre = Number.parseFloat(valeur);
@@ -41,11 +41,6 @@ function optionsDeStyle(element) {
   };
 }
 
-function lignesVisibles(texte) {
-  const lignes = texte ? texte.split(/\n/).length : 1;
-  return Math.max(1, Math.min(LIGNES_AUTO, lignes));
-}
-
 function transmettreRef(ref, element) {
   if (typeof ref === 'function') ref(element);
   else if (ref) ref.current = element;
@@ -67,148 +62,238 @@ const TexteConsole = forwardRef(function TexteConsole(
   ref,
 ) {
   const conteneurRef = useRef(null);
-  const terminalRef = useRef(null);
-  const fitRef = useRef(null);
-  const texteRef = useRef('');
-  const generationRef = useRef(generation);
-  const tracebackRef = useRef(traceback);
-  const suiviRef = useRef(true);
-  const enAttenteRef = useRef(null);
-  const cacheRef = useRef(false);
+  const surfaceRef = useRef(null);
+  const actualiserRef = useRef(null);
   const notifierRef = useRef(onEtatDefilement);
-
   notifierRef.current = onEtatDefilement;
 
-  const notifier = useCallback((suivi, cache) => {
-    notifierRef.current?.({ suivi, cache });
-  }, []);
+  useLayoutEffect(() => {
+    const conteneur = conteneurRef.current;
+    const surface = surfaceRef.current;
+    const initiales = optionsDeStyle(conteneur);
+    const terminal = new Terminal({ ...initiales, rows: rempli ? 8 : 1 });
+    const fit = new FitAddon();
+    terminal.loadAddon(fit);
+    terminal.loadAddon(new Unicode11Addon());
+    terminal.unicode.activeVersion = '11';
+    terminal.open(surface);
 
-  const adapter = useCallback(() => {
-    const terminal = terminalRef.current;
-    if (!terminal) return;
-    const element = conteneurRef.current;
-    terminal.options = optionsDeStyle(element);
-    if (rempli) fitRef.current?.fit();
-    else terminal.resize(terminal.cols, lignesVisibles(texteRef.current));
-    if (suiviRef.current) terminal.scrollToBottom();
-  }, [rempli]);
+    let styles = initiales;
+    let suivi = true;
+    let ecritureEnCours = false;
+    let remplacementEnCours = false;
+    let redimensionnement = false;
+    let cache = false;
+    let dernierEtat;
+    let affiche = { texte: '', traceback: '', generation: null };
+    let recu = affiche;
 
-  const ecrire = useCallback(
-    (terminal, complet) => {
-      const generationChangee = generationRef.current !== generation;
-      const erreurArrivee = traceback && traceback !== tracebackRef.current;
-      const difference = differenceTerminal(texteRef.current, complet);
-
-      if (generationChangee || erreurArrivee) {
-        suiviRef.current = true;
-        cacheRef.current = false;
-        notifier(true, false);
+    function synchroniserGeometrie() {
+      const dimensions = fit.proposeDimensions();
+      if (!dimensions) return;
+      const { baseY, viewportY } = terminal.buffer.active;
+      const anciennesLignes = terminal.rows;
+      let lignes = dimensions.rows;
+      redimensionnement = true;
+      if (!rempli) {
+        if (dimensions.cols !== terminal.cols) terminal.resize(dimensions.cols, terminal.rows);
+        const tampon = terminal.buffer.active;
+        lignes = Math.min(LIGNES_AUTO, tampon.baseY + tampon.cursorY + 1);
       }
+      if (dimensions.cols !== terminal.cols || lignes !== terminal.rows) {
+        terminal.resize(dimensions.cols, lignes);
+        const tamponRedimensionne = terminal.buffer.active;
+        if (
+          !suivi &&
+          (tamponRedimensionne.viewportY === tamponRedimensionne.baseY ||
+            tamponRedimensionne.length <= lignes ||
+            (lignes > anciennesLignes && lignes - anciennesLignes >= baseY - viewportY))
+        ) {
+          suivi = true;
+          terminal.scrollToBottom();
+        }
+      }
+      redimensionnement = false;
+      notifier();
+    }
 
-      if (!suiviRef.current && difference === null) {
-        enAttenteRef.current = complet;
+    function adapter() {
+      const suivants = optionsDeStyle(conteneur);
+      if (styles.fontFamily !== suivants.fontFamily)
+        terminal.options.fontFamily = suivants.fontFamily;
+      if (styles.fontSize !== suivants.fontSize) terminal.options.fontSize = suivants.fontSize;
+      if (styles.lineHeight !== suivants.lineHeight)
+        terminal.options.lineHeight = suivants.lineHeight;
+      if (
+        styles.theme.background !== suivants.theme.background ||
+        styles.theme.foreground !== suivants.theme.foreground
+      ) {
+        terminal.options.theme = suivants.theme;
+      }
+      styles = suivants;
+      synchroniserGeometrie();
+    }
+
+    function notifier() {
+      if (dernierEtat?.suivi === suivi && dernierEtat.cache === cache) return;
+      dernierEtat = { suivi, cache };
+      notifierRef.current?.(dernierEtat);
+    }
+
+    function ecrire() {
+      if (ecritureEnCours || !suivi || recu === affiche) return;
+      const difference = differenceTerminal(affiche.texte, recu.texte);
+      const remplacer = affiche.generation !== recu.generation || difference === null;
+      const texteAEcrire = remplacer ? `\u001bc${recu.texte}` : difference;
+      affiche = recu;
+      // RIS is written in the same queue as the content, so an old generation
+      // cannot reappear after a newer reset.
+      ecritureEnCours = true;
+      remplacementEnCours = remplacer;
+      if (!texteAEcrire) {
+        ecritureEnCours = false;
+        if (!rempli) synchroniserGeometrie();
         return;
       }
-
-      if (generationChangee || erreurArrivee || difference === null) {
-        terminal.reset();
-        terminal.clear();
-        terminal.write(complet, () => {
-          if (suiviRef.current) terminal.scrollToBottom();
-        });
-      } else if (difference) {
-        terminal.write(difference, () => {
-          if (suiviRef.current) terminal.scrollToBottom();
-          else if (!cacheRef.current) {
-            cacheRef.current = true;
-            notifier(false, true);
-          }
-        });
-      }
-
-      texteRef.current = complet;
-      generationRef.current = generation;
-      tracebackRef.current = traceback;
-      adapter();
-    },
-    [adapter, generation, notifier, traceback],
-  );
-
-  useLayoutEffect(() => {
-    const element = conteneurRef.current;
-    if (!element) return;
-
-    const terminal = new Terminal({
-      ...optionsDeStyle(element),
-      rows: rempli ? 8 : 1,
-    });
-    const fit = rempli ? new FitAddon() : null;
-    const unicode = new Unicode11Addon();
-    if (fit) terminal.loadAddon(fit);
-    terminal.loadAddon(unicode);
-    terminal.unicode.activeVersion = '11';
-    terminal.open(element);
-    terminalRef.current = terminal;
-    fitRef.current = fit;
-
-    const defilement = terminal.onScroll((position) => {
-      const auBas =
-        terminal.buffer.active.baseY - position <= 0 ||
-        terminal.buffer.active.baseY - terminal.buffer.active.viewportY <= 0;
-      if (auBas) {
-        suiviRef.current = true;
-        cacheRef.current = false;
-        notifier(true, false);
-        if (enAttenteRef.current !== null) {
-          const suivant = enAttenteRef.current;
-          enAttenteRef.current = null;
-          terminal.reset();
-          terminal.clear();
-          terminal.write(suivant, () => terminal.scrollToBottom());
-          texteRef.current = suivant;
+      terminal.write(texteAEcrire, () => {
+        if (remplacementEnCours) {
+          suivi = true;
         }
-      } else {
-        suiviRef.current = false;
-        notifier(false, cacheRef.current);
+        if (suivi) terminal.scrollToBottom();
+        if (!rempli) synchroniserGeometrie();
+        remplacementEnCours = false;
+        ecritureEnCours = false;
+        ecrire();
+      });
+    }
+
+    actualiserRef.current = (suivant) => {
+      const erreurReprise =
+        !suivi &&
+        suivant.traceback &&
+        suivant.traceback !== recu.traceback &&
+        suivant.generation === recu.generation;
+      if (
+        suivant.generation !== recu.generation ||
+        (suivant.traceback && suivant.traceback !== recu.traceback)
+      ) {
+        suivi = true;
       }
+      recu = suivant;
+      if (erreurReprise) {
+        affiche = recu;
+        cache = false;
+        terminal.write(`\u001bc${sortieErreur('', suivant.traceback)}`, () =>
+          terminal.scrollToBottom(),
+        );
+      } else if (!suivi && recu.texte !== affiche.texte) {
+        cache = true;
+      }
+      notifier();
+      if (!erreurReprise) ecrire();
+    };
+
+    const defilement = terminal.onScroll(() => {
+      if (redimensionnement || remplacementEnCours) return;
+      const { baseY, viewportY } = terminal.buffer.active;
+      suivi = viewportY === baseY;
+      if (suivi) cache = false;
+      notifier();
+      if (suivi) ecrire();
     });
 
-    const redimensionner = new ResizeObserver(() => adapter());
-    redimensionner.observe(element);
+    const surTouche = (event) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || (event.shiftKey && event.key !== ' '))
+        return;
+      const page = Math.max(1, terminal.rows - 1);
+      switch (event.key) {
+        case 'ArrowUp':
+          terminal.scrollLines(-1);
+          break;
+        case 'ArrowDown':
+          terminal.scrollLines(1);
+          break;
+        case 'PageUp':
+          terminal.scrollLines(-page);
+          break;
+        case 'PageDown':
+          terminal.scrollLines(page);
+          break;
+        case 'Home':
+          terminal.scrollToTop();
+          break;
+        case 'End':
+          terminal.scrollToBottom();
+          break;
+        case ' ':
+          terminal.scrollLines(event.shiftKey ? -page : page);
+          break;
+        default:
+          return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    conteneur.addEventListener('keydown', surTouche, true);
+
+    // Keep an isolated touch of the trackpad from pausing the stream.
+    let cumulMolette = 0;
+    let derniereMolette = 0;
+    function surMolette(event) {
+      if (!suivi || event.deltaMode !== 0 || event.deltaY >= 0 || event.ctrlKey || event.shiftKey) {
+        cumulMolette = 0;
+        return;
+      }
+      if (event.timeStamp - derniereMolette > 150) cumulMolette = 0;
+      derniereMolette = event.timeStamp;
+      cumulMolette -= event.deltaY;
+      if (cumulMolette >= MARGE_MOLETTE_PX) {
+        cumulMolette = 0;
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    conteneur.addEventListener('wheel', surMolette, { capture: true, passive: false });
+    const verifierMolette = () => {
+      requestAnimationFrame(() => {
+        const { baseY, viewportY } = terminal.buffer.active;
+        suivi = viewportY === baseY;
+        if (suivi) cache = false;
+        notifier();
+        if (suivi) ecrire();
+      });
+    };
+    conteneur.addEventListener('wheel', verifierMolette, { passive: true });
+
+    const taille = new ResizeObserver(adapter);
+    taille.observe(surface);
+    const theme = new MutationObserver(adapter);
+    for (let element = conteneur; element; element = element.parentElement) {
+      theme.observe(element, { attributeFilter: ['class', 'data-theme', 'style'] });
+    }
     const media = matchMedia('(prefers-color-scheme: dark)');
     media.addEventListener('change', adapter);
+    document.fonts?.addEventListener('loadingdone', adapter);
     adapter();
 
     return () => {
-      redimensionner.disconnect();
+      actualiserRef.current = null;
+      taille.disconnect();
+      theme.disconnect();
       media.removeEventListener('change', adapter);
+      document.fonts?.removeEventListener('loadingdone', adapter);
+      conteneur.removeEventListener('keydown', surTouche, true);
+      conteneur.removeEventListener('wheel', surMolette, true);
+      conteneur.removeEventListener('wheel', verifierMolette);
       defilement.dispose();
       terminal.dispose();
-      terminalRef.current = null;
-      fitRef.current = null;
     };
-  }, [adapter, notifier, rempli]);
+  }, [rempli]);
 
   useLayoutEffect(() => {
-    const terminal = terminalRef.current;
-    if (!terminal) return;
-    ecrire(terminal, sortieErreur(texte, traceback));
-  }, [ecrire, generation, texte, traceback]);
-
-  useEffect(() => {
-    const element = conteneurRef.current;
-    if (!element) return;
-    const surDefilement = (event) => {
-      const terminal = terminalRef.current;
-      if (!terminal || !event.isTrusted) return;
-      const { baseY, viewportY } = terminal.buffer.active;
-      if (baseY - viewportY > BARRE_DEFILEMENT_PX / terminal.options.fontSize) {
-        suiviRef.current = false;
-      }
-    };
-    element.addEventListener('wheel', surDefilement, { passive: true });
-    return () => element.removeEventListener('wheel', surDefilement);
-  }, []);
+    actualiserRef.current?.({ texte: sortieErreur(texte, traceback), traceback, generation });
+  }, [generation, texte, traceback, rempli]);
 
   return (
     <div
@@ -222,7 +307,9 @@ const TexteConsole = forwardRef(function TexteConsole(
       role="region"
       aria-label={ariaLabel}
       tabIndex={props.tabIndex ?? 0}
-    />
+    >
+      <div className="texte-console-surface" ref={surfaceRef} />
+    </div>
   );
 });
 
