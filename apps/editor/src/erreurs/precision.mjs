@@ -18,10 +18,41 @@ const FIN = Symbol('fin');
 const fichierDe = ({ fichier }, fichiers) => fichiers.find(({ nom }) => nom === fichier);
 const lignesDe = (texte) => texte.replace(/\r\n?/g, '\n').split('\n');
 const estReel = (valeur) => typeof valeur === 'string' && valeur.trim() !== '';
+const estIgnorable = (ligne) => {
+  const t = ligne.trim();
+  return t === '' || t.startsWith('#');
+};
 
-function voisinNonVide(lignes, index, pas) {
+function indentation(ligne) {
+  let n = 0;
+  for (const c of ligne) {
+    if (c === ' ') n += 1;
+    else if (c === '\t') n += 4;
+    else break;
+  }
+  return n;
+}
+
+// Enclosing Python block headers from innermost to outermost.
+function chaineBlocs(lignes, index) {
+  const chaine = [];
+  let seuil = indentation(lignes[index]);
+  for (let i = index - 1; i >= 0 && seuil > 0; i -= 1) {
+    if (estIgnorable(lignes[i])) continue;
+    const indent = indentation(lignes[i]);
+    if (indent < seuil) {
+      chaine.push(lignes[i].trimEnd());
+      seuil = indent;
+    }
+  }
+  return chaine;
+}
+
+const blocsEgaux = (a, b) => a.length === b.length && a.every((ligne, i) => ligne === b[i]);
+
+function voisinCode(lignes, index, pas) {
   for (let i = index + pas; i >= 0 && i < lignes.length; i += pas) {
-    if (lignes[i].trim() !== '') return lignes[i];
+    if (!estIgnorable(lignes[i])) return lignes[i];
   }
   return pas < 0 ? DEBUT : FIN;
 }
@@ -31,8 +62,9 @@ function contexteDe(lignes, numero) {
   return {
     avant: i > 0 ? lignes[i - 1] : DEBUT,
     apres: i + 1 < lignes.length ? lignes[i + 1] : FIN,
-    avantNonVide: voisinNonVide(lignes, i, -1),
-    apresNonVide: voisinNonVide(lignes, i, 1),
+    avantCode: voisinCode(lignes, i, -1),
+    apresCode: voisinCode(lignes, i, 1),
+    blocs: chaineBlocs(lignes, i),
   };
 }
 
@@ -40,15 +72,15 @@ function scoreContexte(ref, cand) {
   let score = 0;
   if (estReel(ref.avant) && cand.avant === ref.avant) score += 2;
   if (estReel(ref.apres) && cand.apres === ref.apres) score += 2;
-  if (estReel(ref.avantNonVide) && cand.avantNonVide === ref.avantNonVide) score += 1;
-  if (estReel(ref.apresNonVide) && cand.apresNonVide === ref.apresNonVide) score += 1;
+  if (estReel(ref.avantCode) && cand.avantCode === ref.avantCode) score += 1;
+  if (estReel(ref.apresCode) && cand.apresCode === ref.apresCode) score += 1;
   return score;
 }
 
 function contexteComplet(ref, cand) {
-  const avantOk = !estReel(ref.avantNonVide) || cand.avantNonVide === ref.avantNonVide;
-  const apresOk = !estReel(ref.apresNonVide) || cand.apresNonVide === ref.apresNonVide;
-  return avantOk && apresOk && (estReel(ref.avantNonVide) || estReel(ref.apresNonVide));
+  const avantOk = !estReel(ref.avantCode) || cand.avantCode === ref.avantCode;
+  const apresOk = !estReel(ref.apresCode) || cand.apresCode === ref.apresCode;
+  return avantOk && apresOk && (estReel(ref.avantCode) || estReel(ref.apresCode));
 }
 
 // Realigns a 1-based line number from the executed revision of a file onto its
@@ -78,16 +110,25 @@ export function recalerLigne(sourceExecutee, sourceActuelle, ligne) {
   if (!candidats.length) {
     return { etat: 'modifiee', ligne: null };
   }
-  if (cible.trim() !== '' && occurrencesExec === 1 && candidats.length === 1) {
+  const ref = contexteDe(exec, ligne);
+  // Single-statement file shifted only by comments or blank lines.
+  if (
+    cible.trim() !== '' &&
+    occurrencesExec === 1 &&
+    candidats.length === 1 &&
+    !estReel(ref.avantCode) &&
+    !estReel(ref.apresCode) &&
+    act.every((l, i) => i === candidats[0] - 1 || estIgnorable(l))
+  ) {
     const k = candidats[0];
     return { etat: k === ligne ? 'exacte' : 'decalee', ligne: k };
   }
-  const ref = contexteDe(exec, ligne);
   const supprimee = candidats.length < occurrencesExec;
   let meilleur = 0;
   let retenus = [];
   for (const k of candidats) {
     const cand = contexteDe(act, k);
+    if (!blocsEgaux(ref.blocs, cand.blocs)) continue;
     if (supprimee && !contexteComplet(ref, cand)) continue;
     const score = scoreContexte(ref, cand);
     if (score > meilleur) {

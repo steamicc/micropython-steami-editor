@@ -156,6 +156,44 @@ test('recalerLigne: exact, shifted after insertion, modified, and disambiguated 
     etat: 'ambigue',
     ligne: null,
   });
+
+  // Deleting a unique statement from one block and adding the same text in another
+  // block must NOT realign onto the new block, even when following lines match.
+  const avantDeplacement = 'if mesure_disponible:\n    print(mesure)\nif debug:\n    pass\n';
+  const apresDeplacement = 'if mesure_disponible:\n    pass\nif debug:\n    print(mesure)\n';
+  assert.deepEqual(recalerLigne(avantDeplacement, apresDeplacement, 2), {
+    etat: 'ambigue',
+    ligne: null,
+  });
+
+  const memeSuite =
+    'if mesure_disponible:\n    print(mesure)\n    ecran.show()\nif debug:\n    ecran.show()\n';
+  const deplaceMemeSuite =
+    'if mesure_disponible:\n    ecran.show()\nif debug:\n    print(mesure)\n    ecran.show()\n';
+  assert.deepEqual(recalerLigne(memeSuite, deplaceMemeSuite, 2), {
+    etat: 'ambigue',
+    ligne: null,
+  });
+
+  // Same immediate header in two different outer functions: outer block mismatch rejects it.
+  const imbriqueAvant =
+    'def f():\n    if ok:\n        print(mesure)\ndef g():\n    if ok:\n        pass\n';
+  const imbriqueApres =
+    'def f():\n    if ok:\n        pass\ndef g():\n    if ok:\n        print(mesure)\n';
+  assert.deepEqual(recalerLigne(imbriqueAvant, imbriqueApres, 3), {
+    etat: 'ambigue',
+    ligne: null,
+  });
+
+  // Adding a comment inside the same block still shifts reliably.
+  assert.deepEqual(
+    recalerLigne(
+      avantDeplacement,
+      'if mesure_disponible:\n    # verification\n    print(mesure)\nif debug:\n    pass\n',
+      2,
+    ),
+    { etat: 'decalee', ligne: 3 },
+  );
 });
 
 test('recalerLien: aligns a refined syntax line from the executed snapshot onto the edited file', async () => {
