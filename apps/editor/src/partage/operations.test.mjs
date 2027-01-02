@@ -533,6 +533,48 @@ test('a late 201 whose immediate cleanup fails stays pending for retry and never
   assert.equal(client.rangees.size, 0);
 });
 
+test('a lost PUT response followed by 404 keeps the deletion pending until the delayed write is removed', async () => {
+  const fabrique = new IDBFactory();
+  const locks = fauxLocks();
+  const client = fauxService();
+  const ouvrir = () => ouvrirCopies(fabrique);
+  const un = creerPartage({ client, ouvrir, locks });
+  const deux = creerPartage({ client, ouvrir, locks });
+  let libererServeur;
+  let parti;
+  let argsServeur;
+  const envoye = new Promise((r) => (parti = r));
+  const rangerOriginal = client.ranger.bind(client);
+  client.ranger = async (...args) => {
+    argsServeur = args;
+    parti();
+    // Simulate a lost network response on the client while the write is still
+    // suspended on the service (not stored yet when DELETE arrives -> 404).
+    await new Promise((r) => (libererServeur = r));
+    throw new ErreurService('reseau');
+  };
+
+  const envoi = un.creer(projetDe());
+  await envoye;
+  const bilan = await deux.projetSupprime('p1', true);
+  assert.equal(bilan.restantes, 1);
+
+  // Client loses the PUT response; immediate cleanup DELETE gets 404 because
+  // the suspended write has not hit storage yet. Copy must NOT be forgotten.
+  libererServeur();
+  const resultat = await envoi;
+  assert.deepEqual(resultat, { code: 'supprimee', reprise: null });
+  assert.equal(await deux.restantes(), 1);
+
+  // The suspended write now finishes on the service: the copy becomes stored,
+  // and because the browser kept it pending, retry deletes it completely.
+  await rangerOriginal(...argsServeur);
+  assert.equal(client.rangees.size, 1);
+  assert.deepEqual(await deux.supprimerRestantes(), { restantes: 0 });
+  assert.equal(client.rangees.size, 0);
+  assert.equal(await deux.restantes(), 0);
+});
+
 test('a project deleted in another tab before the network request never publishes a copy', async () => {
   for (const avecCopies of [true, false]) {
     const fabrique = new IDBFactory();
