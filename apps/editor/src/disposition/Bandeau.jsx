@@ -127,6 +127,7 @@ export const Bandeau = memo(function Bandeau({
   const note = lectureSeule ? null : NOTES[etatEnregistrement];
   return (
     <header className="bandeau bandeau-editeur">
+      <h1 className="sr-seul">{TEXTES.titrePage}</h1>
       <img className="marque-logo" src={LOGO} alt={`${TEXTES.marque} ${TEXTES.marqueSuite}`} />
       <div className="projet">
         {projet && (

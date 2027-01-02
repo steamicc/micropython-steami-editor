@@ -30,12 +30,12 @@
   --onglets: 33px;
 }
 
-/* A finger needs more. */
+/* A finger needs more (44 px comfortable touch target). */
 @media (pointer: coarse) {
   :root {
-    --cible: 36px;
-    --rangee: 36px;
-    --onglets: 41px;
+    --cible: 44px;
+    --rangee: 44px;
+    --onglets: 46px;
   }
 }
 

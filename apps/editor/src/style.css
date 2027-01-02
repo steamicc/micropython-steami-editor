@@ -46,7 +46,7 @@ body,
 
 /* A second row rather than a cut name or state; sooner with the larger buttons for a
    finger. */
-@media (max-width: 789px), (pointer: coarse) and (max-width: 879px) {
+@media (max-width: 789px), (pointer: coarse) and (max-width: 959px) {
   .bandeau-editeur {
     flex-wrap: wrap;
   }
@@ -802,6 +802,12 @@ body,
   padding: 0 8px;
   font-size: 12px;
   white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .bouton-petit {
+    height: var(--cible);
+  }
 }
 
 .fichiers-liste {
